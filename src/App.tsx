@@ -131,7 +131,16 @@ export function App() {
 
   const [hatchModalStudent, setHatchModalStudent] = useState<Student | null>(null);
   const [showLineModal, setShowLineModal] = useState(false);
+  const [selectedAssignmentForLine, setSelectedAssignmentForLine] = useState<Assignment | null>(null);
+  const [targetStudentForLine, setTargetStudentForLine] = useState<string | undefined>(undefined);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+
+  const handleOpenLineModal = (asg?: Assignment, targetStudentId?: string) => {
+    const classAsgs = assignments.filter((a) => !a.classroom || a.classroom === selectedClass);
+    setSelectedAssignmentForLine(asg || classAsgs[0] || assignments[0] || null);
+    setTargetStudentForLine(targetStudentId);
+    setShowLineModal(true);
+  };
 
   const handleBindStudentLine = (studentId: string, lineUserId: string, _lineDisplayName: string) => {
     setStudents((prev) =>
@@ -200,7 +209,11 @@ export function App() {
 
   // Handlers
   const handleUpdateSubmission = (updated: Submission) => {
-    setSubmissions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    setSubmissions((prev) => {
+      const exists = prev.some((s) => s.id === updated.id);
+      return exists ? prev.map((s) => (s.id === updated.id ? updated : s)) : [...prev, updated];
+    });
+    storageService.addOrUpdateSubmission(updated);
   };
 
   const handleCreateAssignment = (newAssignment: Assignment) => {
@@ -252,21 +265,33 @@ export function App() {
     );
   };
 
-  const handleUploadHomework = (assignmentId: string, studentId: string, sampleImageUrl?: string) => {
+  const handleUploadHomework = (
+    assignmentId: string,
+    studentId: string,
+    fileUrls: string[] | string = [],
+    fileNames?: string[]
+  ) => {
+    const urls = Array.isArray(fileUrls) ? fileUrls : [fileUrls];
+    const primaryUrl =
+      urls[0] || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=800&q=80';
+
     const existingIndex = submissions.findIndex(
       (s) => s.assignmentId === assignmentId && s.studentId === studentId
     );
+    const targetAsg = assignments.find((a) => a.id === assignmentId);
 
     const updatedSub: Submission = {
       id: existingIndex >= 0 ? submissions[existingIndex].id : `sub-${Date.now()}`,
       assignmentId,
       studentId,
       submittedAt: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
-      fileUrl: sampleImageUrl || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=800&q=80',
+      fileUrl: primaryUrl,
+      fileUrls: urls,
+      fileNames: fileNames || urls.map((_, idx) => `ไฟล์ที่ ${idx + 1}`),
       status: 'submitted_ontime',
-      maxScore: 10,
-      peerLikes: 0,
-      peerComments: []
+      maxScore: targetAsg?.maxScore || 10,
+      peerLikes: existingIndex >= 0 ? submissions[existingIndex].peerLikes : 0,
+      peerComments: existingIndex >= 0 ? submissions[existingIndex].peerComments : []
     };
 
     if (existingIndex >= 0) {
@@ -274,21 +299,28 @@ export function App() {
     } else {
       setSubmissions((prev) => [...prev, updatedSub]);
     }
+    storageService.addOrUpdateSubmission(updatedSub);
 
-    // Award student +15 EXP and 1 Egg for submitting homework!
-    setStudents((prev) =>
-      prev.map((s) => {
-        if (s.id === studentId) {
-          return {
-            ...s,
-            exp: s.exp + 15,
-            unopenedEggs: s.unopenedEggs + 1,
-            streakDays: s.streakDays + 1
-          };
-        }
-        return s;
-      })
-    );
+    // Only award bonus EXP and egg on first-time submission for this assignment
+    if (existingIndex < 0 || submissions[existingIndex].status === 'pending') {
+      setStudents((prev) =>
+        prev.map((s) => {
+          if (s.id === studentId) {
+            const newExp = s.exp + 15;
+            const updatedStd = {
+              ...s,
+              exp: newExp,
+              level: Math.floor(newExp / 100) + 1,
+              unopenedEggs: s.unopenedEggs + 1,
+              streakDays: s.streakDays + 1
+            };
+            storageService.addOrUpdateStudent(updatedStd);
+            return updatedStd;
+          }
+          return s;
+        })
+      );
+    }
   };
 
   const handleApplyAiGrade = (
@@ -330,10 +362,19 @@ export function App() {
     handleUpdateSubmission(updated);
   };
 
-  // Pending count for the banner
-  const pendingSubmissionsCount = students.filter((std) => {
+  // Students in the currently selected classroom
+  const selectedClassStudents = students.filter(
+    (s) => !s.classroom || s.classroom === selectedClass
+  );
+  const selectedClassAssignments = assignments.filter(
+    (a) => !a.classroom || a.classroom === selectedClass
+  );
+  const primaryClassAssignment = selectedClassAssignments[0] || assignments[0];
+
+  // Pending count for the banner (scoped to selectedClass)
+  const pendingSubmissionsCount = selectedClassStudents.filter((std) => {
     const sub = submissions.find(
-      (s) => s.assignmentId === assignments[0]?.id && s.studentId === std.id
+      (s) => s.assignmentId === primaryClassAssignment?.id && s.studentId === std.id
     );
     return !sub || sub.status === 'pending';
   }).length;
@@ -368,7 +409,7 @@ export function App() {
           onOpenManageClass={() => setShowManageClassModal(true)}
           onOpenLineGuide={() => setShowLineGuideModal(true)}
           onOpenSettings={() => setShowSettingsModal(true)}
-          onOpenLineModal={() => setShowLineModal(true)}
+          onOpenLineModal={() => handleOpenLineModal()}
           onAddClassroom={(newClass) => setClassrooms((prev) => [...prev, newClass])}
         />
       )}
@@ -383,14 +424,15 @@ export function App() {
             {/* Mascot Banner with 6 Steps */}
             <MascotBanner
               mascot={mascot}
+              mascotImageUrl={settings.mascotImageUrl}
               pendingCount={pendingSubmissionsCount}
-              totalStudents={students.length}
+              totalStudents={selectedClassStudents.length}
               activeStep={activeStep}
               onStepClick={(step) => {
                 setActiveStep(step);
                 setActiveTab('assignments');
               }}
-              onQuickRemind={() => setShowLineModal(true)}
+              onQuickRemind={() => handleOpenLineModal()}
             />
 
             {/* Feature Tabs Bar - Smooth swipeable on mobile */}
@@ -425,11 +467,12 @@ export function App() {
                   assignments={assignments}
                   students={students}
                   submissions={submissions}
+                  selectedClass={selectedClass}
                   activeStep={activeStep}
                   setActiveStep={setActiveStep}
                   onOpenAiGrading={(sub, std, asg) => setAiModalData({ submission: sub, student: std, assignment: asg })}
                   onOpenCanvas={(sub, std, asg) => setCanvasModalData({ submission: sub, student: std, assignment: asg })}
-                  onOpenLineModal={() => setShowLineModal(true)}
+                  onOpenLineModal={(asg, targetStudentId) => handleOpenLineModal(asg, targetStudentId)}
                   onUpdateSubmission={handleUpdateSubmission}
                   onCreateAssignment={handleCreateAssignment}
                   mascot={mascot}
@@ -535,6 +578,7 @@ export function App() {
                   onOpenHatchModal={(std) => setHatchModalStudent(std)}
                   onUploadHomework={handleUploadHomework}
                   mascot={mascot}
+                  mascotImageUrl={settings.mascotImageUrl}
                   lineProfile={lineProfile}
                   onRebind={() => setIsSwitchingStudent(true)}
                 />
@@ -584,10 +628,13 @@ export function App() {
         <LineSimulatorModal
           isOpen={true}
           onClose={() => setShowLineModal(false)}
-          assignment={assignments[0]}
+          assignment={selectedAssignmentForLine || primaryClassAssignment || assignments[0]}
+          assignments={assignments}
           students={students}
+          submissions={submissions}
           mascot={mascot}
           settings={settings}
+          initialStudentId={targetStudentForLine}
           onOpenSettings={() => {
             setShowLineModal(false);
             setShowSettingsModal(true);

@@ -1,5 +1,5 @@
 import { Student, Assignment, Submission, AttendanceRecord, ExamSession, WordCloudItem, LivePoll, LineSettings, MascotType, Classroom } from '../types';
-import { INITIAL_ASSIGNMENTS, INITIAL_SUBMISSIONS, INITIAL_ATTENDANCE, INITIAL_EXAM, INITIAL_WORD_CLOUD, INITIAL_POLL } from '../mockData';
+import { INITIAL_ATTENDANCE, INITIAL_EXAM, INITIAL_WORD_CLOUD, INITIAL_POLL } from '../mockData';
 import { db } from '../firebase';
 import { doc, getDoc, setDoc, onSnapshot, Unsubscribe } from 'firebase/firestore';
 
@@ -16,24 +16,36 @@ const STORAGE_KEYS = {
   MASCOT: 'khunmoo_mascot_theme',
 };
 
-// Automatic cleanup of old mock data from browser localStorage
+// One-time cleanup of assignments & submissions in localStorage when version flag changes
 if (typeof window !== 'undefined') {
-  const CLEAN_FLAG = 'khunmoo_mock_cleaned_final_v5';
-  if (!localStorage.getItem(CLEAN_FLAG)) {
-    localStorage.removeItem(STORAGE_KEYS.STUDENTS);
-    localStorage.removeItem(STORAGE_KEYS.ASSIGNMENTS);
-    localStorage.removeItem(STORAGE_KEYS.SUBMISSIONS);
-    localStorage.removeItem(STORAGE_KEYS.ATTENDANCE);
-    localStorage.removeItem(STORAGE_KEYS.WORD_CLOUD);
-    localStorage.removeItem(STORAGE_KEYS.POLL);
-    localStorage.removeItem('khunmoo_bound_student_id');
-    localStorage.setItem(CLEAN_FLAG, 'true');
+  const CLEAN_ASG_FLAG = 'khunmoo_clean_assignments_v6';
+  if (!localStorage.getItem(CLEAN_ASG_FLAG)) {
+    localStorage.setItem(STORAGE_KEYS.ASSIGNMENTS, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.SUBMISSIONS, JSON.stringify([]));
+    localStorage.setItem(CLEAN_ASG_FLAG, 'true');
   }
 }
 
 export const INITIAL_CLASSROOMS: Classroom[] = [
   { id: 'cls-1', name: 'ม.4/1', gradeLevel: 'ม.4', academicYear: '2569', description: 'ห้องเรียนเริ่มต้น' },
 ];
+
+export const DEFAULT_ASSIGNMENT: Assignment = {
+  id: 'asg-default',
+  title: 'การบ้านแบบฝึกหัดประจำสัปดาห์',
+  subject: 'ทั่วไป',
+  classroom: 'ม.4/1',
+  description: 'โปรดส่งงานการบ้านผ่านระบบคุณหมูทวงเพื่อสะสม EXP และฟักไข่สัตว์เลี้ยง (สามารถแนบรูปภาพหรือไฟล์ได้หลายไฟล์พร้อมกัน)',
+  dueDate: 'วันนี้ 23:59',
+  maxScore: 10,
+  rubrics: ['ความถูกต้องครบถ้วน', 'ความตั้งใจ', 'การส่งตรงเวลา'],
+  createdAt: '2026-10-20 08:00',
+  step: 2,
+  reminderSentCount: 1,
+};
+
+export const INITIAL_ASSIGNMENTS_SAFE: Assignment[] = [];
+export const INITIAL_SUBMISSIONS_SAFE: Submission[] = [];
 
 export const defaultSettings: LineSettings = {
   channelAccessToken: '',
@@ -51,9 +63,17 @@ function sanitizeForFirestore<T>(data: T): T {
 // Cache of last saved JSON to prevent redundant Firestore writes and cycles
 const lastSavedJson: Record<string, string> = {};
 
+// Track which Firestore docs have finished their initial snapshot load
+// This prevents a fresh mobile browser (with empty localStorage) from overwriting cloud data on startup!
+const loadedFromCloud: Record<string, boolean> = {};
+
 // Helper to push to Firestore
-async function syncToFirestore(key: string, data: unknown) {
+async function syncToFirestore(key: string, data: unknown, force = false) {
   try {
+    if (!force && !loadedFromCloud[key]) {
+      // Do not overwrite cloud with empty initial state before the first snapshot arrives
+      return;
+    }
     const jsonStr = JSON.stringify(data);
     if (lastSavedJson[key] === jsonStr) return;
     lastSavedJson[key] = jsonStr;
@@ -91,41 +111,51 @@ export const storageService = {
       if (!callback) return;
 
       const docRef = doc(db, 'classroom_data', key);
-      const unsub = onSnapshot(docRef, (snapshot) => {
-        if (snapshot.exists()) {
-          const val = snapshot.data()?.data as T;
-          if (val !== undefined) {
-            const jsonStr = JSON.stringify(val);
-            if (lastSavedJson[key] !== jsonStr) {
-              lastSavedJson[key] = jsonStr;
-              localStorage.setItem(storageKey, jsonStr);
-              callback(val);
-            }
-          }
-        } else {
-          // If doc does not exist in Firestore yet, seed it with current local value
-          const currentLocal = localStorage.getItem(storageKey);
-          if (currentLocal) {
-            try {
-              syncToFirestore(key, JSON.parse(currentLocal));
-            } catch {
-              syncToFirestore(key, fallbackValue);
+      const unsub = onSnapshot(
+        docRef,
+        (snapshot) => {
+          loadedFromCloud[key] = true;
+          if (snapshot.exists()) {
+            const val = snapshot.data()?.data as T;
+            if (val !== undefined) {
+              const jsonStr = JSON.stringify(val);
+              if (lastSavedJson[key] !== jsonStr) {
+                lastSavedJson[key] = jsonStr;
+                localStorage.setItem(storageKey, jsonStr);
+                callback(val);
+              }
             }
           } else {
-            syncToFirestore(key, fallbackValue);
+            // If doc does not exist in Firestore yet, seed it with current local value
+            const currentLocal = localStorage.getItem(storageKey);
+            if (currentLocal) {
+              try {
+                const parsed = JSON.parse(currentLocal);
+                syncToFirestore(key, parsed, true);
+                callback(parsed);
+              } catch {
+                syncToFirestore(key, fallbackValue, true);
+                callback(fallbackValue);
+              }
+            } else {
+              syncToFirestore(key, fallbackValue, true);
+              callback(fallbackValue);
+            }
           }
+        },
+        (error) => {
+          loadedFromCloud[key] = true;
+          console.warn(`Realtime sync listener warning (${key}):`, error);
         }
-      }, (error) => {
-        console.warn(`Realtime sync listener warning (${key}):`, error);
-      });
+      );
 
       unsubscribes.push(unsub);
     };
 
     bindDoc('classrooms', STORAGE_KEYS.CLASSROOMS, INITIAL_CLASSROOMS, callbacks.onClassroomsChange);
     bindDoc('students', STORAGE_KEYS.STUDENTS, [], callbacks.onStudentsChange);
-    bindDoc('assignments', STORAGE_KEYS.ASSIGNMENTS, INITIAL_ASSIGNMENTS, callbacks.onAssignmentsChange);
-    bindDoc('submissions', STORAGE_KEYS.SUBMISSIONS, INITIAL_SUBMISSIONS, callbacks.onSubmissionsChange);
+    bindDoc('assignments', STORAGE_KEYS.ASSIGNMENTS, INITIAL_ASSIGNMENTS_SAFE, callbacks.onAssignmentsChange);
+    bindDoc('submissions', STORAGE_KEYS.SUBMISSIONS, INITIAL_SUBMISSIONS_SAFE, callbacks.onSubmissionsChange);
     bindDoc('attendance', STORAGE_KEYS.ATTENDANCE, INITIAL_ATTENDANCE, callbacks.onAttendanceChange);
     bindDoc('exam', STORAGE_KEYS.EXAM, INITIAL_EXAM, callbacks.onExamChange);
     bindDoc('wordCloud', STORAGE_KEYS.WORD_CLOUD, INITIAL_WORD_CLOUD, callbacks.onWordCloudChange);
@@ -145,16 +175,21 @@ export const storageService = {
       let list: Student[] = snap.exists() && snap.data()?.data ? snap.data().data : this.getStudents();
 
       const existingIdx = list.findIndex(
-        (s) => s.id === newStudent.id || (s.lineUserId && newStudent.lineUserId && s.lineUserId === newStudent.lineUserId)
+        (s) =>
+          s.id === newStudent.id ||
+          (s.lineUserId && newStudent.lineUserId && s.lineUserId === newStudent.lineUserId) ||
+          (s.classroom === newStudent.classroom && s.studentNumber === newStudent.studentNumber) ||
+          (s.classroom === newStudent.classroom && s.name.trim() === newStudent.name.trim())
       );
 
       if (existingIdx >= 0) {
-        list[existingIdx] = { ...list[existingIdx], ...newStudent };
+        list[existingIdx] = { ...list[existingIdx], ...newStudent, id: list[existingIdx].id };
       } else {
         list.push(newStudent);
       }
 
-      this.saveStudents(list);
+      loadedFromCloud['students'] = true;
+      this.saveStudents(list, true);
       return list;
     } catch (err) {
       console.warn('Error in addOrUpdateStudent, falling back to local:', err);
@@ -165,37 +200,46 @@ export const storageService = {
       } else {
         list.push(newStudent);
       }
-      this.saveStudents(list);
+      this.saveStudents(list, true);
       return list;
     }
   },
 
-  // Add or update submission directly in Firestore
+  // Add or update submission directly in Firestore (matches by assignmentId + studentId too!)
   async addOrUpdateSubmission(submission: Submission): Promise<Submission[]> {
     try {
       const docRef = doc(db, 'classroom_data', 'submissions');
       const snap = await getDoc(docRef);
       let list: Submission[] = snap.exists() && snap.data()?.data ? snap.data().data : this.getSubmissions();
 
-      const idx = list.findIndex((s) => s.id === submission.id);
+      const idx = list.findIndex(
+        (s) =>
+          s.id === submission.id ||
+          (s.assignmentId === submission.assignmentId && s.studentId === submission.studentId)
+      );
       if (idx >= 0) {
-        list[idx] = submission;
+        list[idx] = { ...list[idx], ...submission, id: list[idx].id };
       } else {
         list.push(submission);
       }
 
-      this.saveSubmissions(list);
+      loadedFromCloud['submissions'] = true;
+      this.saveSubmissions(list, true);
       return list;
     } catch (err) {
       console.warn('Error in addOrUpdateSubmission, falling back to local:', err);
       const list = this.getSubmissions();
-      const idx = list.findIndex((s) => s.id === submission.id);
+      const idx = list.findIndex(
+        (s) =>
+          s.id === submission.id ||
+          (s.assignmentId === submission.assignmentId && s.studentId === submission.studentId)
+      );
       if (idx >= 0) {
         list[idx] = submission;
       } else {
         list.push(submission);
       }
-      this.saveSubmissions(list);
+      this.saveSubmissions(list, true);
       return list;
     }
   },
@@ -210,7 +254,8 @@ export const storageService = {
       if (!list.some((c) => c.id === newClass.id || c.name === newClass.name)) {
         list.push(newClass);
       }
-      this.saveClassrooms(list);
+      loadedFromCloud['classrooms'] = true;
+      this.saveClassrooms(list, true);
       return list;
     } catch (err) {
       console.warn('Error in addClassroom, saving locally:', err);
@@ -218,7 +263,7 @@ export const storageService = {
       if (!list.some((c) => c.id === newClass.id || c.name === newClass.name)) {
         list.push(newClass);
       }
-      this.saveClassrooms(list);
+      this.saveClassrooms(list, true);
       return list;
     }
   },
@@ -226,14 +271,14 @@ export const storageService = {
   // Delete classroom
   async deleteClassroom(classId: string): Promise<Classroom[]> {
     const list = this.getClassrooms().filter((c) => c.id !== classId);
-    this.saveClassrooms(list);
+    this.saveClassrooms(list, true);
     return list;
   },
 
   // Delete student
   async deleteStudent(studentId: string): Promise<Student[]> {
     const list = this.getStudents().filter((s) => s.id !== studentId);
-    this.saveStudents(list);
+    this.saveStudents(list, true);
     return list;
   },
 
@@ -250,15 +295,14 @@ export const storageService = {
     }
   },
 
-  saveClassrooms(classrooms: Classroom[]) {
+  saveClassrooms(classrooms: Classroom[], force = false) {
     localStorage.setItem(STORAGE_KEYS.CLASSROOMS, JSON.stringify(classrooms));
-    syncToFirestore('classrooms', classrooms);
+    syncToFirestore('classrooms', classrooms, force);
   },
 
   getStudents(): Student[] {
     const raw = localStorage.getItem(STORAGE_KEYS.STUDENTS);
     if (!raw) {
-      localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify([]));
       return [];
     }
     try {
@@ -268,51 +312,49 @@ export const storageService = {
     }
   },
 
-  saveStudents(students: Student[]) {
+  saveStudents(students: Student[], force = false) {
     localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(students));
-    syncToFirestore('students', students);
+    syncToFirestore('students', students, force);
   },
 
   getAssignments(): Assignment[] {
     const raw = localStorage.getItem(STORAGE_KEYS.ASSIGNMENTS);
     if (!raw) {
-      localStorage.setItem(STORAGE_KEYS.ASSIGNMENTS, JSON.stringify(INITIAL_ASSIGNMENTS));
-      return INITIAL_ASSIGNMENTS;
+      return [];
     }
     try {
-      return JSON.parse(raw);
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
-      return INITIAL_ASSIGNMENTS;
+      return [];
     }
   },
 
-  saveAssignments(assignments: Assignment[]) {
+  saveAssignments(assignments: Assignment[], force = false) {
     localStorage.setItem(STORAGE_KEYS.ASSIGNMENTS, JSON.stringify(assignments));
-    syncToFirestore('assignments', assignments);
+    syncToFirestore('assignments', assignments, force);
   },
 
   getSubmissions(): Submission[] {
     const raw = localStorage.getItem(STORAGE_KEYS.SUBMISSIONS);
     if (!raw) {
-      localStorage.setItem(STORAGE_KEYS.SUBMISSIONS, JSON.stringify(INITIAL_SUBMISSIONS));
-      return INITIAL_SUBMISSIONS;
+      return INITIAL_SUBMISSIONS_SAFE;
     }
     try {
       return JSON.parse(raw);
     } catch {
-      return INITIAL_SUBMISSIONS;
+      return INITIAL_SUBMISSIONS_SAFE;
     }
   },
 
-  saveSubmissions(submissions: Submission[]) {
+  saveSubmissions(submissions: Submission[], force = false) {
     localStorage.setItem(STORAGE_KEYS.SUBMISSIONS, JSON.stringify(submissions));
-    syncToFirestore('submissions', submissions);
+    syncToFirestore('submissions', submissions, force);
   },
 
   getAttendance(): AttendanceRecord {
     const raw = localStorage.getItem(STORAGE_KEYS.ATTENDANCE);
     if (!raw) {
-      localStorage.setItem(STORAGE_KEYS.ATTENDANCE, JSON.stringify(INITIAL_ATTENDANCE));
       return INITIAL_ATTENDANCE;
     }
     try {
@@ -322,15 +364,14 @@ export const storageService = {
     }
   },
 
-  saveAttendance(attendance: AttendanceRecord) {
+  saveAttendance(attendance: AttendanceRecord, force = false) {
     localStorage.setItem(STORAGE_KEYS.ATTENDANCE, JSON.stringify(attendance));
-    syncToFirestore('attendance', attendance);
+    syncToFirestore('attendance', attendance, force);
   },
 
   getExam(): ExamSession {
     const raw = localStorage.getItem(STORAGE_KEYS.EXAM);
     if (!raw) {
-      localStorage.setItem(STORAGE_KEYS.EXAM, JSON.stringify(INITIAL_EXAM));
       return INITIAL_EXAM;
     }
     try {
@@ -340,15 +381,14 @@ export const storageService = {
     }
   },
 
-  saveExam(exam: ExamSession) {
+  saveExam(exam: ExamSession, force = false) {
     localStorage.setItem(STORAGE_KEYS.EXAM, JSON.stringify(exam));
-    syncToFirestore('exam', exam);
+    syncToFirestore('exam', exam, force);
   },
 
   getWordCloud(): WordCloudItem[] {
     const raw = localStorage.getItem(STORAGE_KEYS.WORD_CLOUD);
     if (!raw) {
-      localStorage.setItem(STORAGE_KEYS.WORD_CLOUD, JSON.stringify(INITIAL_WORD_CLOUD));
       return INITIAL_WORD_CLOUD;
     }
     try {
@@ -358,15 +398,14 @@ export const storageService = {
     }
   },
 
-  saveWordCloud(items: WordCloudItem[]) {
+  saveWordCloud(items: WordCloudItem[], force = false) {
     localStorage.setItem(STORAGE_KEYS.WORD_CLOUD, JSON.stringify(items));
-    syncToFirestore('wordCloud', items);
+    syncToFirestore('wordCloud', items, force);
   },
 
   getPoll(): LivePoll {
     const raw = localStorage.getItem(STORAGE_KEYS.POLL);
     if (!raw) {
-      localStorage.setItem(STORAGE_KEYS.POLL, JSON.stringify(INITIAL_POLL));
       return INITIAL_POLL;
     }
     try {
@@ -376,15 +415,14 @@ export const storageService = {
     }
   },
 
-  savePoll(poll: LivePoll) {
+  savePoll(poll: LivePoll, force = false) {
     localStorage.setItem(STORAGE_KEYS.POLL, JSON.stringify(poll));
-    syncToFirestore('poll', poll);
+    syncToFirestore('poll', poll, force);
   },
 
   getSettings(): LineSettings {
     const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
     if (!raw) {
-      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(defaultSettings));
       return defaultSettings;
     }
     try {
@@ -394,9 +432,9 @@ export const storageService = {
     }
   },
 
-  saveSettings(settings: LineSettings) {
+  saveSettings(settings: LineSettings, force = false) {
     localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
-    syncToFirestore('settings', settings);
+    syncToFirestore('settings', settings, force);
   },
 
   getMascot(): MascotType {

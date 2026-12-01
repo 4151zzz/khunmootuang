@@ -56,9 +56,32 @@ export const StudentOnboarding: React.FC<StudentOnboardingProps> = ({
         alertService.showWarning('กรุณากรอกข้อมูล', 'กรุณากรอกชื่อ-นามสกุลของนักเรียนครับ');
         return;
       }
+      const targetNum = Number(newStudentNumber) || classStudents.length + 1;
+      // Check if a student in this class already has the same studentNumber or name!
+      const existingMatch = classStudents.find(
+        (s) =>
+          s.studentNumber === targetNum ||
+          s.name.trim().toLowerCase() === newName.trim().toLowerCase()
+      );
+
+      if (existingMatch) {
+        const updated = students.map((s) =>
+          s.id === existingMatch.id
+            ? {
+                ...s,
+                name: newName.trim(),
+                nickname: newNickname.trim() || s.nickname,
+                lineUserId: lineProfile?.userId || s.lineUserId || `LINE_${Date.now()}`
+              }
+            : s
+        );
+        onComplete(existingMatch.id, updated);
+        return;
+      }
+
       const newStd: Student = {
         id: `std-${Date.now()}`,
-        studentNumber: Number(newStudentNumber) || (classStudents.length + 1),
+        studentNumber: targetNum,
         name: newName.trim(),
         nickname: newNickname.trim() || newName.trim().slice(0, 5),
         avatar: mascot === 'pig' ? '🐷' : '🐣',
@@ -114,8 +137,12 @@ export const StudentOnboarding: React.FC<StudentOnboardingProps> = ({
           <div className="absolute top-2 right-2 text-6xl opacity-15">
             {mascotEmoji}
           </div>
-          <div className="w-16 h-16 bg-white/20 backdrop-blur-md rounded-2xl mx-auto flex items-center justify-center text-4xl shadow-inner border border-white/30 mb-3">
-            {mascotEmoji}
+          <div className="w-20 h-20 bg-white/20 backdrop-blur-md rounded-3xl mx-auto flex items-center justify-center shadow-lg border-2 border-amber-300/70 mb-3 overflow-hidden">
+            <img
+              src="/khunmoo-mascot.png"
+              alt={mascotName}
+              className="w-full h-full object-cover"
+            />
           </div>
           <h2 className="text-xl font-black">ยินดีต้อนรับสู่ห้องเรียน!</h2>
           <p className="text-xs text-pink-100 mt-1">

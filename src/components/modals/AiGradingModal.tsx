@@ -132,25 +132,35 @@ export const AiGradingModal: React.FC<AiGradingModalProps> = ({
             </div>
           </div>
 
-          {/* Submission image thumbnail */}
-          {submission.fileUrl && (
-            <div className="flex items-center gap-3 p-3 bg-slate-100 rounded-2xl">
-              <img
-                src={submission.annotatedImageUrl || submission.fileUrl}
-                alt="Student work"
-                className="w-20 h-20 rounded-xl object-cover border border-white shadow-sm"
-              />
-              <div>
-                <span className="text-xs font-bold text-slate-700">หลักฐานชิ้นงานที่ส่ง</span>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+          {/* Submission image thumbnails (supports multiple files) */}
+          {(submission.fileUrls?.length || submission.fileUrl) && (
+            <div className="p-3 bg-slate-100 rounded-2xl space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-700">
+                  หลักฐานชิ้นงานที่ส่ง ({submission.fileUrls?.length || 1} ไฟล์)
+                </span>
+                <span className="text-[11px] text-slate-500">
                   ส่งเมื่อ: {submission.submittedAt || 'ส่งเรียบร้อยแล้ว'}
-                </p>
-                {submission.annotatedImageUrl && (
-                  <span className="inline-block mt-1 text-[10px] bg-emerald-100 text-emerald-700 font-bold px-1.5 py-0.5 rounded">
-                    ✏️ มีรอยตรวจเขียนบนรูปแล้ว
-                  </span>
-                )}
+                </span>
               </div>
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                {(submission.fileUrls && submission.fileUrls.length > 0
+                  ? submission.fileUrls
+                  : [submission.fileUrl!]
+                ).map((url, idx) => (
+                  <img
+                    key={idx}
+                    src={idx === 0 && submission.annotatedImageUrl ? submission.annotatedImageUrl : url}
+                    alt={`Student work ${idx + 1}`}
+                    className="w-20 h-20 rounded-xl object-cover border border-white shadow-sm shrink-0"
+                  />
+                ))}
+              </div>
+              {submission.annotatedImageUrl && (
+                <span className="inline-block text-[10px] bg-emerald-100 text-emerald-700 font-bold px-1.5 py-0.5 rounded">
+                  ✏️ มีรอยตรวจเขียนบนรูปแล้ว
+                </span>
+              )}
             </div>
           )}
 

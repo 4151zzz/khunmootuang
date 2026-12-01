@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Assignment,
   Student,
@@ -7,28 +7,32 @@ import {
 } from '../../types';
 import {
   Plus,
-  Send,
   BellRing,
   CheckCircle,
   FileSpreadsheet,
-  Download,
   Sparkles,
-  ExternalLink,
-  Edit2
+  Edit2,
+  Images,
+  X,
+  Trash2
 } from 'lucide-react';
 import { sound } from '../../services/soundService';
+import { alertService } from '../../services/alertService';
 
 interface AssignmentsTabProps {
   assignments: Assignment[];
   students: Student[];
   submissions: Submission[];
+  selectedClass: string;
   activeStep: number;
   setActiveStep: (step: number) => void;
   onOpenAiGrading: (submission: Submission, student: Student, assignment: Assignment) => void;
   onOpenCanvas: (submission: Submission, student: Student, assignment: Assignment) => void;
-  onOpenLineModal: (assignment: Assignment) => void;
+  onOpenLineModal: (assignment: Assignment, targetStudentId?: string) => void;
   onUpdateSubmission: (updated: Submission) => void;
   onCreateAssignment: (newAssignment: Assignment) => void;
+  onDeleteAssignment?: (assignmentId: string) => void;
+  onClearAllAssignments?: () => void;
   mascot: MascotType;
 }
 
@@ -36,6 +40,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   assignments,
   students,
   submissions,
+  selectedClass,
   activeStep,
   setActiveStep,
   onOpenAiGrading,
@@ -43,31 +48,72 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   onOpenLineModal,
   onUpdateSubmission,
   onCreateAssignment,
+  onDeleteAssignment,
+  onClearAllAssignments,
   mascot,
 }) => {
-  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>(assignments[0]?.id || '');
+  // Filter assignments by selectedClass (fallback to all if none match)
+  const classAssignments = assignments.filter(
+    (a) => !a.classroom || a.classroom === selectedClass
+  );
+  const displayAssignments = classAssignments.length > 0 ? classAssignments : assignments;
+
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>(
+    displayAssignments[0]?.id || ''
+  );
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'submitted' | 'graded'>('all');
+  const [previewFilesModal, setPreviewFilesModal] = useState<{
+    studentName: string;
+    urls: string[];
+    index: number;
+  } | null>(null);
+
+  // Sync selectedAssignmentId when classroom changes
+  useEffect(() => {
+    if (displayAssignments.length > 0 && !displayAssignments.some((a) => a.id === selectedAssignmentId)) {
+      setSelectedAssignmentId(displayAssignments[0].id);
+    }
+  }, [selectedClass, displayAssignments, selectedAssignmentId]);
 
   // New assignment form state
   const [newTitle, setNewTitle] = useState('');
   const [newSubject, setNewSubject] = useState('วิทยาการคำนวณ');
-  const [newDueDate, setNewDueDate] = useState('2026-10-05 17:00');
+  const [newDueDate, setNewDueDate] = useState('พรุ่งนี้ 17:00');
   const [newMaxScore, setNewMaxScore] = useState(10);
   const [newDescription, setNewDescription] = useState('');
   const [newRubrics, setNewRubrics] = useState('ความถูกต้อง, ความคิดสร้างสรรค์, การส่งตรงเวลา');
 
-  const currentAssignment = assignments.find((a) => a.id === selectedAssignmentId) || assignments[0];
+  const currentAssignment =
+    displayAssignments.find((a) => a.id === selectedAssignmentId) || displayAssignments[0];
 
-  // Map submissions with student info
-  const enrichedSubmissions = students.map((std) => {
-    const sub = submissions.find(
-      (s) => s.assignmentId === currentAssignment?.id && s.studentId === std.id
-    );
+  // Filter students by the current assignment's classroom or selectedClass
+  const targetClassroom = currentAssignment?.classroom || selectedClass;
+  const classroomStudents = students
+    .filter((s) => !s.classroom || s.classroom === targetClassroom)
+    .sort((a, b) => a.studentNumber - b.studentNumber);
+
+  // Map submissions with student info (match by studentId OR studentNumber/name in same classroom)
+  const enrichedSubmissions = classroomStudents.map((std) => {
+    const sub = submissions.find((s) => {
+      if (s.assignmentId !== currentAssignment?.id) return false;
+      if (s.studentId === std.id) return true;
+      // Fallback: if student submitted under a duplicate student record with the same number/name
+      const subStudent = students.find((st) => st.id === s.studentId);
+      if (
+        subStudent &&
+        subStudent.classroom === std.classroom &&
+        (subStudent.studentNumber === std.studentNumber ||
+          subStudent.name.trim() === std.name.trim())
+      ) {
+        return true;
+      }
+      return false;
+    });
     return {
       student: std,
       submission: sub || {
-        id: `sub-gen-${std.id}`,
+        id: `sub-gen-${std.id}-${currentAssignment?.id || 'default'}`,
         assignmentId: currentAssignment?.id || '',
         studentId: std.id,
         status: 'pending' as const,
@@ -96,13 +142,16 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     sound.playCoin();
     const created: Assignment = {
       id: `asg-${Date.now()}`,
-      title: newTitle,
-      subject: newSubject,
-      classroom: 'ม.4/1',
-      description: newDescription,
-      dueDate: newDueDate,
-      maxScore: Number(newMaxScore),
-      rubrics: newRubrics.split(',').map((r) => r.trim()).filter(Boolean),
+      title: newTitle.trim(),
+      subject: newSubject.trim(),
+      classroom: selectedClass,
+      description: newDescription.trim(),
+      dueDate: newDueDate.trim(),
+      maxScore: Number(newMaxScore) || 10,
+      rubrics: newRubrics
+        .split(',')
+        .map((r) => r.trim())
+        .filter(Boolean),
       createdAt: new Date().toISOString().replace('T', ' ').slice(0, 16),
       step: 1,
       reminderSentCount: 0
@@ -117,23 +166,41 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
 
   const exportGradebookCSV = () => {
     sound.playCoin();
-    const headers = ['เลขที่', 'ชื่อ-นามสกุล', 'ชื่อเล่น', 'สถานะการส่ง', 'คะแนนที่ได้', 'คะแนนเต็ม', 'ข้อเสนอแนะ'];
-    const rows = enrichedSubmissions.map(({ student, submission }) => [
-      student.studentNumber,
-      student.name,
-      student.nickname,
-      submission.status === 'graded' ? 'ตรวจแล้ว' : submission.status === 'pending' ? 'ยังไม่ส่ง' : 'ส่งแล้ว',
-      submission.score ?? '-',
-      submission.maxScore,
-      `"${submission.teacherComment || ''}"`
-    ]);
+    const headers = [
+      'เลขที่',
+      'ชื่อ-นามสกุล',
+      'ชื่อเล่น',
+      'สถานะการส่ง',
+      'จำนวนไฟล์ที่ส่ง',
+      'คะแนนที่ได้',
+      'คะแนนเต็ม',
+      'ข้อเสนอแนะ'
+    ];
+    const rows = enrichedSubmissions.map(({ student, submission }) => {
+      const filesCount =
+        submission.fileUrls?.length || (submission.fileUrl ? 1 : 0);
+      return [
+        student.studentNumber,
+        student.name,
+        student.nickname,
+        submission.status === 'graded'
+          ? 'ตรวจแล้ว'
+          : submission.status === 'pending'
+          ? 'ยังไม่ส่ง'
+          : 'ส่งแล้ว',
+        filesCount,
+        submission.score ?? '-',
+        submission.maxScore,
+        `"${submission.teacherComment || ''}"`
+      ];
+    });
 
     const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `คะแนน_${currentAssignment?.title.slice(0, 20)}_${currentAssignment?.classroom}.csv`;
+    link.download = `คะแนน_${currentAssignment?.title.slice(0, 20)}_${selectedClass}.csv`;
     link.click();
   };
 
@@ -146,19 +213,19 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
       <div className="bg-white p-3.5 sm:p-5 rounded-3xl shadow-sm border border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 w-full lg:w-auto">
           <label className="text-xs font-bold text-slate-500 uppercase tracking-wider shrink-0">
-            เลือกการบ้าน:
+            เลือกการบ้าน ({selectedClass}):
           </label>
           <select
-            value={selectedAssignmentId}
+            value={currentAssignment?.id || ''}
             onChange={(e) => setSelectedAssignmentId(e.target.value)}
             className="font-bold text-xs sm:text-sm bg-slate-100 text-slate-800 border border-slate-200 rounded-2xl px-3 sm:px-4 py-2 outline-none cursor-pointer focus:ring-2 focus:ring-rose-400 w-full sm:w-auto max-w-full truncate"
           >
-            {assignments.length === 0 ? (
-              <option value="">(ยังไม่มีการบ้านในระบบ)</option>
+            {displayAssignments.length === 0 ? (
+              <option value="">(ยังไม่มีการบ้านในห้องนี้)</option>
             ) : (
-              assignments.map((a) => (
+              displayAssignments.map((a) => (
                 <option key={a.id} value={a.id}>
-                  [{a.subject}] {a.title}
+                  [{a.classroom}] [{a.subject}] {a.title}
                 </option>
               ))
             )}
@@ -168,15 +235,15 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap w-full lg:w-auto">
           <button
             onClick={() => onOpenLineModal(currentAssignment)}
-            className="inline-flex items-center gap-1 px-3 sm:px-4 py-2 bg-[#06C755] hover:bg-[#05B34C] text-white rounded-2xl text-[11px] sm:text-xs font-bold shadow-sm active:scale-95 transition-all"
+            className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 bg-[#06C755] hover:bg-[#05B34C] text-white rounded-2xl text-[11px] sm:text-xs font-bold shadow-sm active:scale-95 transition-all cursor-pointer"
           >
             <BellRing className="w-3.5 h-3.5" />
-            <span>LINE ทวงงาน (Flex Card)</span>
+            <span>LINE ทวงงาน (เด้งชื่อคนไม่ส่ง)</span>
           </button>
 
           <button
             onClick={exportGradebookCSV}
-            className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-2xl text-[11px] sm:text-xs font-bold border border-emerald-200 transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-2xl text-[11px] sm:text-xs font-bold border border-emerald-200 transition-colors cursor-pointer"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
             <span>Export Sheets</span>
@@ -184,27 +251,48 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
 
           <button
             onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center gap-1 px-3 sm:px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl text-[11px] sm:text-xs font-bold shadow-md active:scale-95 transition-all"
+            className="inline-flex items-center gap-1 px-3 sm:px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl text-[11px] sm:text-xs font-bold shadow-md active:scale-95 transition-all cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5 text-amber-400" />
             <span>มอบหมายงานใหม่</span>
           </button>
+
+          {currentAssignment && onDeleteAssignment && (
+            <button
+              onClick={async () => {
+                const ok = await alertService.confirmDelete({
+                  title: `ลบการบ้าน "${currentAssignment.title}"?`,
+                  text: 'ข้อมูลการส่งงานและคะแนนของหัวข้อนี้จะถูกลบออกทั้งหมด',
+                  confirmText: 'ใช่, ลบการบ้านนี้'
+                });
+                if (ok) {
+                  sound.playWarning();
+                  onDeleteAssignment(currentAssignment.id);
+                }
+              }}
+              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-2xl text-[11px] sm:text-xs font-bold border border-rose-200 transition-colors cursor-pointer"
+              title="ลบการบ้านหัวข้อนี้"
+            >
+              <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+              <span>ลบงานนี้</span>
+            </button>
+          )}
         </div>
       </div>
 
       {/* Empty State Card if no assignments */}
-      {assignments.length === 0 && (
+      {displayAssignments.length === 0 && (
         <div className="bg-white rounded-3xl p-12 text-center border-2 border-dashed border-slate-200 shadow-sm">
           <div className="w-16 h-16 rounded-2xl bg-rose-50 text-rose-500 flex items-center justify-center text-3xl mx-auto mb-4">
             📝
           </div>
           <h3 className="text-lg font-black text-slate-800">ยังไม่มีการบ้านในระบบ</h3>
           <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1 mb-6">
-            เริ่มต้นมอบหมายงานแรกให้นักเรียน เพื่อใช้งานระบบทวงงานผ่าน LINE และการตรวจงานอัตโนมัติ
+            เริ่มต้นมอบหมายงานแรกให้นักเรียนห้อง {selectedClass} เพื่อใช้งานระบบทวงงานผ่าน LINE และการตรวจงานอัตโนมัติ
           </p>
           <button
             onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl text-xs font-bold shadow-md transition-all active:scale-95"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl text-xs font-bold shadow-md transition-all active:scale-95 cursor-pointer"
           >
             <Plus className="w-4 h-4 text-amber-400" />
             <span>+ สร้างการบ้านชิ้นแรก</span>
@@ -217,9 +305,12 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200/80 relative overflow-hidden">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
             <div>
-              <div className="flex items-center gap-2 mb-1">
+              <div className="flex items-center gap-2 mb-1 flex-wrap">
                 <span className="text-xs font-bold bg-rose-100 text-rose-700 px-2.5 py-0.5 rounded-full">
                   {currentAssignment.subject}
+                </span>
+                <span className="text-xs font-bold bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full border border-indigo-200">
+                  ห้อง {currentAssignment.classroom}
                 </span>
                 <span className="text-xs text-slate-500 font-medium">
                   กำหนดส่ง: <strong className="text-rose-600">{currentAssignment.dueDate}</strong>
@@ -268,8 +359,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             </div>
 
             <div className="text-[11px] text-slate-500 flex items-center gap-1">
-              <span>{mascotEmoji} มีประวัติยิงทวงงานแล้ว</span>
-              <strong className="text-slate-800">{currentAssignment.reminderSentCount} ครั้ง</strong>
+              <span>{mascotEmoji} รองรับการแนบส่งงานทีละหลายไฟล์</span>
             </div>
           </div>
         </div>
@@ -283,7 +373,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           <div className="flex items-center gap-1 bg-slate-200/60 p-1 rounded-2xl text-xs overflow-x-auto max-w-full no-scrollbar">
             <button
               onClick={() => setFilterStatus('all')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap cursor-pointer ${
                 filterStatus === 'all' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -291,7 +381,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             </button>
             <button
               onClick={() => setFilterStatus('pending')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap cursor-pointer ${
                 filterStatus === 'pending'
                   ? 'bg-rose-500 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -301,7 +391,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             </button>
             <button
               onClick={() => setFilterStatus('submitted')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap cursor-pointer ${
                 filterStatus === 'submitted'
                   ? 'bg-amber-500 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -311,7 +401,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             </button>
             <button
               onClick={() => setFilterStatus('graded')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap cursor-pointer ${
                 filterStatus === 'graded'
                   ? 'bg-emerald-600 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -328,7 +418,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                 <button
                   key={st}
                   onClick={() => setActiveStep(st)}
-                  className={`w-6 h-6 rounded-lg text-xs font-bold transition-all ${
+                  className={`w-6 h-6 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     activeStep === st ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
@@ -341,129 +431,187 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
 
         {/* Student Submissions List */}
         <div className="divide-y divide-slate-100">
-          {filteredList.map(({ student, submission }) => {
-            const isPending = submission.status === 'pending';
-            const isGraded = submission.status === 'graded';
+          {filteredList.length === 0 ? (
+            <div className="p-8 text-center text-slate-400 text-xs">
+              ไม่พบรายชื่อนักเรียนในหมวดหมู่นี้ (สามารถเพิ่มรายชื่อนักเรียนได้ที่ปุ่ม &ldquo;จัดการห้อง&rdquo; ด้านบน)
+            </div>
+          ) : (
+            filteredList.map(({ student, submission }) => {
+              const isPending = submission.status === 'pending';
+              const isGraded = submission.status === 'graded';
+              const allFiles =
+                submission.fileUrls && submission.fileUrls.length > 0
+                  ? submission.fileUrls
+                  : submission.fileUrl
+                  ? [submission.fileUrl]
+                  : [];
 
-            return (
-              <div
-                key={student.id}
-                className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/80 transition-colors"
-              >
-                {/* Student Info */}
-                <div className="flex items-center gap-3.5">
-                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-pink-100 to-amber-100 flex items-center justify-center text-2xl border border-slate-200 shadow-sm shrink-0">
-                    {student.avatar}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md">
-                        เลขที่ {student.studentNumber}
-                      </span>
-                      <h4 className="font-bold text-slate-800 text-sm">{student.name}</h4>
-                      <span className="text-xs text-slate-500">({student.nickname})</span>
+              return (
+                <div
+                  key={student.id}
+                  className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/80 transition-colors"
+                >
+                  {/* Student Info */}
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-pink-100 to-amber-100 flex items-center justify-center text-2xl border border-slate-200 shadow-sm shrink-0">
+                      {student.avatar}
                     </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md">
+                          เลขที่ {student.studentNumber}
+                        </span>
+                        <h4 className="font-bold text-slate-800 text-sm">{student.name}</h4>
+                        <span className="text-xs text-slate-500">({student.nickname})</span>
+                      </div>
 
-                    <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
-                      <span>EXP: <strong className="text-indigo-600">{student.exp}</strong></span>
-                      <span>•</span>
-                      <span>Streak: 🔥 {student.streakDays} วัน</span>
-                      {submission.submittedAt && (
-                        <>
-                          <span>•</span>
-                          <span className="text-emerald-700">ส่งเมื่อ {submission.submittedAt}</span>
-                        </>
+                      <div className="flex items-center gap-2 mt-1 text-xs text-slate-500 flex-wrap">
+                        <span>EXP: <strong className="text-indigo-600">{student.exp}</strong></span>
+                        <span>•</span>
+                        <span>Streak: 🔥 {student.streakDays} วัน</span>
+                        {submission.submittedAt && (
+                          <>
+                            <span>•</span>
+                            <span className="text-emerald-700 font-medium">
+                              ส่งเมื่อ {submission.submittedAt} ({allFiles.length} ไฟล์)
+                            </span>
+                          </>
+                        )}
+                      </div>
+
+                      {/* Multi-file thumbnails for Teacher */}
+                      {allFiles.length > 0 && (
+                        <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+                          {allFiles.map((url, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() =>
+                                setPreviewFilesModal({
+                                  studentName: `${student.name} (${student.nickname})`,
+                                  urls: allFiles,
+                                  index: idx
+                                })
+                              }
+                              className="relative w-10 h-10 rounded-lg overflow-hidden border border-slate-300 hover:border-rose-500 transition-all group cursor-pointer"
+                              title={`คลิกดูไฟล์ที่ ${idx + 1}`}
+                            >
+                              <img
+                                src={idx === 0 && submission.annotatedImageUrl ? submission.annotatedImageUrl : url}
+                                alt={`ไฟล์ ${idx + 1}`}
+                                className="w-full h-full object-cover"
+                              />
+                              <span className="absolute bottom-0 right-0 bg-black/70 text-white text-[8px] px-1">
+                                #{idx + 1}
+                              </span>
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewFilesModal({
+                                studentName: `${student.name} (${student.nickname})`,
+                                urls: allFiles,
+                                index: 0
+                              })
+                            }
+                            className="text-[11px] text-indigo-600 hover:underline font-bold flex items-center gap-1 ml-1 cursor-pointer"
+                          >
+                            <Images className="w-3.5 h-3.5" />
+                            <span>ดูทั้ง {allFiles.length} ไฟล์</span>
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>
-                </div>
 
-                {/* Status Badge & Feedback snippet */}
-                <div className="flex flex-col md:items-center gap-1 text-xs">
-                  {isPending ? (
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-rose-100 text-rose-700 font-bold border border-rose-200">
-                      <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
-                      ยังไม่ส่งการบ้าน
-                    </span>
-                  ) : isGraded ? (
-                    <div className="text-left md:text-center">
-                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold border border-emerald-200">
-                        <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
-                        ตรวจแล้ว ({submission.score} / {submission.maxScore} คะแนน)
+                  {/* Status Badge & Feedback snippet */}
+                  <div className="flex flex-col md:items-center gap-1 text-xs">
+                    {isPending ? (
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-rose-100 text-rose-700 font-bold border border-rose-200 w-fit">
+                        <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+                        ยังไม่ส่งการบ้าน
                       </span>
-                      {submission.teacherComment && (
-                        <p className="text-[11px] text-slate-500 mt-1 max-w-xs line-clamp-1 italic">
-                          &ldquo;{submission.teacherComment}&rdquo;
-                        </p>
-                      )}
-                    </div>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-100 text-amber-800 font-bold border border-amber-200">
-                      ส่งตรงเวลา (รอตรวจ)
-                    </span>
-                  )}
-                </div>
+                    ) : isGraded ? (
+                      <div className="text-left md:text-center">
+                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold border border-emerald-200">
+                          <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                          ตรวจแล้ว ({submission.score} / {submission.maxScore} คะแนน)
+                        </span>
+                        {submission.teacherComment && (
+                          <p className="text-[11px] text-slate-500 mt-1 max-w-xs line-clamp-1 italic">
+                            &ldquo;{submission.teacherComment}&rdquo;
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-100 text-amber-800 font-bold border border-amber-200 w-fit">
+                        ส่งแล้ว ({allFiles.length} ไฟล์) • รอตรวจ
+                      </span>
+                    )}
+                  </div>
 
-                {/* Actions per student */}
-                <div className="flex items-center gap-2 flex-wrap">
-                  {isPending ? (
-                    <button
-                      onClick={() => onOpenLineModal(currentAssignment)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold border border-rose-200 transition-colors"
-                    >
-                      <BellRing className="w-3.5 h-3.5" />
-                      ทวงรายคน (LINE)
-                    </button>
-                  ) : (
-                    <>
-                      {/* Canvas Tool */}
+                  {/* Actions per student */}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {isPending ? (
                       <button
-                        onClick={() => onOpenCanvas(submission, student, currentAssignment)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold border border-indigo-200 transition-colors"
-                        title="เปิดกระดานเขียน/วาดตรวจบนใบงาน"
+                        onClick={() => onOpenLineModal(currentAssignment, student.id)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold border border-rose-200 transition-colors cursor-pointer"
                       >
-                        <Edit2 className="w-3.5 h-3.5" />
-                        เขียนบนรูป
+                        <BellRing className="w-3.5 h-3.5" />
+                        ทวงรายคน (LINE)
                       </button>
+                    ) : (
+                      <>
+                        {/* Canvas Tool */}
+                        <button
+                          onClick={() => onOpenCanvas(submission, student, currentAssignment)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold border border-indigo-200 transition-colors cursor-pointer"
+                          title="เปิดกระดานเขียน/วาดตรวจบนใบงาน"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          เขียนบนรูป
+                        </button>
 
-                      {/* AI Grading Assistant */}
-                      <button
-                        onClick={() => onOpenAiGrading(submission, student, currentAssignment)}
-                        className="inline-flex items-center gap-1 px-3.5 py-1.5 bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 text-white rounded-xl text-xs font-bold shadow-sm active:scale-95 transition-all"
-                      >
-                        <Sparkles className="w-3.5 h-3.5 text-amber-200" />
-                        AI ช่วยตรวจ
-                      </button>
-                    </>
-                  )}
+                        {/* AI Grading Assistant */}
+                        <button
+                          onClick={() => onOpenAiGrading(submission, student, currentAssignment)}
+                          className="inline-flex items-center gap-1 px-3.5 py-1.5 bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 text-white rounded-xl text-xs font-bold shadow-sm active:scale-95 transition-all cursor-pointer"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 text-amber-200" />
+                          AI ช่วยตรวจ
+                        </button>
+                      </>
+                    )}
 
-                  {/* Fast Grade inline input if already submitted */}
-                  {!isPending && (
-                    <div className="flex items-center gap-1 bg-slate-100 px-2 py-1 rounded-xl border border-slate-200">
-                      <input
-                        type="number"
-                        min="0"
-                        max={currentAssignment.maxScore}
-                        value={submission.score ?? ''}
-                        placeholder="คะแนน"
-                        onChange={(e) => {
-                          const val = e.target.value === '' ? undefined : Number(e.target.value);
-                          onUpdateSubmission({
-                            ...submission,
-                            score: val,
-                            status: val !== undefined ? 'graded' : 'submitted_ontime'
-                          });
-                        }}
-                        className="w-12 text-center text-xs font-bold bg-transparent outline-none"
-                      />
-                      <span className="text-[11px] text-slate-400">/{currentAssignment.maxScore}</span>
-                    </div>
-                  )}
+                    {/* Fast Grade inline input if already submitted */}
+                    {!isPending && (
+                      <div className="flex items-center gap-1 bg-slate-100 px-2 py-1 rounded-xl border border-slate-200">
+                        <input
+                          type="number"
+                          min="0"
+                          max={currentAssignment.maxScore}
+                          value={submission.score ?? ''}
+                          placeholder="คะแนน"
+                          onChange={(e) => {
+                            const val = e.target.value === '' ? undefined : Number(e.target.value);
+                            onUpdateSubmission({
+                              ...submission,
+                              score: val,
+                              status: val !== undefined ? 'graded' : 'submitted_ontime'
+                            });
+                          }}
+                          className="w-12 text-center text-xs font-bold bg-transparent outline-none"
+                        />
+                        <span className="text-[11px] text-slate-400">/{currentAssignment.maxScore}</span>
+                      </div>
+                    )}
+                  </div>
+
                 </div>
-
-              </div>
-            );
-          })}
+              );
+            })
+          )}
         </div>
       </div>
 
@@ -472,10 +620,10 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-fadeIn">
           <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 border border-slate-200">
             <h3 className="text-lg font-black text-slate-900 mb-1">
-              📝 สร้างงานใหม่ (ขั้นตอนที่ 1: มอบหมาย)
+              📝 สร้างงานใหม่สำหรับห้อง {selectedClass}
             </h3>
             <p className="text-xs text-slate-500 mb-4">
-              กำหนดหัวข้อ เกณฑ์ และส่ง Push Notification เข้า LINE ของนักเรียน
+              กำหนดหัวข้อ เกณฑ์ และส่งการ์ดคุณหมูทวงเข้า LINE ของนักเรียนห้อง {selectedClass}
             </p>
 
             <form onSubmit={handleCreateSubmit} className="space-y-3.5 text-xs">
@@ -547,18 +695,65 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-bold"
+                  className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-bold cursor-pointer"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 text-white rounded-xl font-bold shadow-md active:scale-95 transition-all"
+                  className="px-5 py-2 bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 text-white rounded-xl font-bold shadow-md active:scale-95 transition-all cursor-pointer"
                 >
                   ยืนยันมอบหมายงาน
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Multi-file Lightbox Modal for Teacher */}
+      {previewFilesModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4"
+          onClick={() => setPreviewFilesModal(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 bg-slate-900 text-white flex items-center justify-between text-xs font-bold">
+              <span>
+                📁 ผลงานของ {previewFilesModal.studentName} (ไฟล์ที่ {previewFilesModal.index + 1} จาก {previewFilesModal.urls.length})
+              </span>
+              <button
+                onClick={() => setPreviewFilesModal(null)}
+                className="p-1 hover:bg-white/20 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="bg-slate-950 flex items-center justify-center max-h-[65vh] overflow-hidden">
+              <img
+                src={previewFilesModal.urls[previewFilesModal.index]}
+                alt="Student work"
+                className="max-h-[65vh] w-auto object-contain"
+              />
+            </div>
+            {previewFilesModal.urls.length > 1 && (
+              <div className="p-3 bg-slate-100 flex items-center justify-center gap-2 overflow-x-auto">
+                {previewFilesModal.urls.map((u, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => setPreviewFilesModal({ ...previewFilesModal, index: idx })}
+                    className={`w-14 h-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer ${
+                      previewFilesModal.index === idx ? 'border-rose-500 scale-105 shadow' : 'border-transparent opacity-60'
+                    }`}
+                  >
+                    <img src={u} alt="" className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

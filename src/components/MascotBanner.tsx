@@ -4,6 +4,7 @@ import { Send, BellRing, CheckCircle, Megaphone, HardDrive, FileSpreadsheet, Spa
 
 interface MascotBannerProps {
   mascot: MascotType;
+  mascotImageUrl?: string;
   pendingCount: number;
   totalStudents: number;
   activeStep: number;
@@ -12,19 +13,19 @@ interface MascotBannerProps {
 }
 
 export const MascotBanner: React.FC<MascotBannerProps> = ({
-  mascot,
+  mascotImageUrl,
   pendingCount,
   totalStudents,
   activeStep,
   onStepClick,
   onQuickRemind,
 }) => {
-  const mascotEmoji = '🐷';
   const mascotName = 'คุณหมูทวง';
+  const avatarSrc = mascotImageUrl?.trim() || '/khunmoo-mascot.png';
 
   const steps = [
     { num: 1, label: 'มอบหมาย', icon: Send, desc: 'สร้างงาน & กำหนดวันส่ง' },
-    { num: 2, label: 'ทวงงาน', icon: BellRing, desc: 'LINE Push Notification' },
+    { num: 2, label: 'ทวงงาน', icon: BellRing, desc: 'LINE Flex Card + รายชื่อ' },
     { num: 3, label: 'ตรวจงาน', icon: CheckCircle, desc: 'AI ช่วยตรวจ + เขียนรูป' },
     { num: 4, label: 'แจ้งผล', icon: Megaphone, desc: 'ผลคะแนนส่งตรงถึงเด็ก' },
     { num: 5, label: 'เข้า Drive', icon: HardDrive, desc: 'เก็บผลงานเข้าคลัง Cloud' },
@@ -45,19 +46,26 @@ export const MascotBanner: React.FC<MascotBannerProps> = ({
         {/* Top Header: Mascot & Bubble */}
         <div className="flex flex-col lg:flex-row items-center lg:items-start gap-3.5 sm:gap-5 justify-between pb-4 sm:pb-6 border-b border-white/15">
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-3 sm:gap-4 text-center sm:text-left">
-            <div className="w-12 h-12 sm:w-20 sm:h-20 rounded-xl sm:rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center text-2xl sm:text-5xl shadow-inner border border-white/20 animate-bounceSubtle shrink-0">
-              {mascotEmoji}
+            <div className="w-16 h-16 sm:w-24 sm:h-24 rounded-2xl sm:rounded-3xl bg-white/15 backdrop-blur-md flex items-center justify-center shadow-xl border-2 border-amber-400/60 overflow-hidden shrink-0">
+              <img
+                src={avatarSrc}
+                alt={mascotName}
+                className="w-full h-full object-cover"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = '/khunmoo-mascot.png';
+                }}
+              />
             </div>
             <div>
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-amber-400 text-slate-900 text-[10px] sm:text-xs font-black shadow-sm mb-1">
                 <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                สรุป{mascotName} V.2 จัดการชั้นเรียนครบวงจร!
+                ระบบ{mascotName} V.2 จัดการชั้นเรียนครบวงจร!
               </div>
               <h2 className="text-lg sm:text-3xl font-extrabold text-white tracking-wide">
                 ยินดีต้อนรับสู่ห้องเรียนอัจฉริยะ ✨
               </h2>
               <p className="text-emerald-200 text-xs sm:text-sm mt-0.5 font-light">
-                ระบบเชื่อมต่อ LINE OA + Gamification ฟักไข่สัตว์เลี้ยง เพื่อแรงจูงใจในการเรียนรู้สูงสุด
+                ส่งการ์ดทวงงานพร้อมรายชื่อคนค้างส่งใน LINE • ส่งงานได้ทีละหลายไฟล์ • Gamification สุ่มไข่
               </p>
             </div>
           </div>
@@ -74,17 +82,17 @@ export const MascotBanner: React.FC<MascotBannerProps> = ({
                 <>
                   &ldquo;สวัสดีครับคุณครู! ตอนนี้มีนักเรียนยังไม่ส่งงาน{' '}
                   <span className="text-rose-600 font-extrabold">{pendingCount}</span> จาก {totalStudents} คน
-                  ให้{mascotName}ยิง LINE ทวงรายคน หรือยิงเข้ากลุ่มให้ไหมครับ? 💬&rdquo;
+                  ให้{mascotName}ส่งการ์ดพร้อมเด้งรายชื่อคนยังไม่ส่งเข้า LINE เลยไหมครับ? 💬&rdquo;
                 </>
               )}
             </p>
             <div className="mt-2.5 flex items-center justify-end gap-2">
               <button
                 onClick={onQuickRemind}
-                className="inline-flex items-center gap-1 bg-[#06C755] hover:bg-[#05B34C] text-white font-bold text-xs px-3 py-1.5 rounded-xl shadow-md transition-all active:scale-95"
+                className="inline-flex items-center gap-1.5 bg-[#06C755] hover:bg-[#05B34C] text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-md transition-all active:scale-95 cursor-pointer"
               >
                 <BellRing className="w-3.5 h-3.5" />
-                ยิง LINE ทวงทันที
+                ส่งการ์ดทวงงาน LINE ทันที
               </button>
             </div>
           </div>
@@ -107,7 +115,7 @@ export const MascotBanner: React.FC<MascotBannerProps> = ({
                 <button
                   key={st.num}
                   onClick={() => onStepClick(st.num)}
-                  className={`group relative text-left p-2 sm:p-3 rounded-2xl transition-all border ${
+                  className={`group relative text-left p-2 sm:p-3 rounded-2xl transition-all border cursor-pointer ${
                     isActive
                       ? 'bg-white text-slate-900 border-amber-400 shadow-xl scale-[1.02] ring-2 ring-amber-400/50'
                       : 'bg-white/10 hover:bg-white/15 text-white border-white/10 hover:border-white/20'

@@ -136,10 +136,15 @@ export const GalleryTab: React.FC<GalleryTabProps> = ({
                   {/* Submission Image */}
                   <div className="relative group bg-slate-100 aspect-video overflow-hidden">
                     <img
-                      src={sub.annotatedImageUrl || sub.fileUrl}
+                      src={sub.annotatedImageUrl || sub.fileUrls?.[0] || sub.fileUrl}
                       alt="Student submission"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
+                    {sub.fileUrls && sub.fileUrls.length > 1 && (
+                      <span className="absolute bottom-2 left-2 bg-slate-900/80 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">
+                        📁 {sub.fileUrls.length} ไฟล์แนบ
+                      </span>
+                    )}
                     {sub.annotatedImageUrl && (
                       <span className="absolute top-2 right-2 bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">
                         ✓ มีรอยตรวจเขียนบนรูป

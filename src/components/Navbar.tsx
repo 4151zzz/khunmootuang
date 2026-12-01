@@ -62,8 +62,12 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Brand */}
         <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           <div className="relative group">
-            <div className="w-8 h-8 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-gradient-to-br from-pink-400 via-rose-500 to-amber-500 flex items-center justify-center text-lg sm:text-2xl shadow-md transition-transform">
-              {brandEmoji}
+            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-gradient-to-br from-pink-400 via-rose-500 to-amber-500 flex items-center justify-center shadow-md overflow-hidden border border-rose-200">
+              <img
+                src="/khunmoo-mascot.png"
+                alt={brandTitle}
+                className="w-full h-full object-cover"
+              />
             </div>
             <span className="absolute -bottom-1 -right-1 bg-amber-400 text-[8px] sm:text-[10px] font-bold px-1 sm:px-1.5 py-0.2 rounded-full shadow border border-white">
               V.2

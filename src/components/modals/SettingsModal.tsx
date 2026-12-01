@@ -21,11 +21,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [form, setForm] = useState<LineSettings>({ ...settings });
   const [savedNotice, setSavedNotice] = useState(false);
 
+  // Sync form state whenever settings prop updates from Firestore or when modal opens
+  React.useEffect(() => {
+    if (isOpen) {
+      setForm({ ...settings });
+    }
+  }, [isOpen, settings]);
+
   if (!isOpen) return null;
 
   const handleSave = () => {
     sound.playCoin();
-    onSaveSettings(form);
+    // Clean up liffId in case user pasted full https://liff.line.me/... URL
+    const rawLiff = form.liffId?.trim() || '';
+    const match = rawLiff.match(/liff\.line\.me\/([0-9]+-[a-zA-Z0-9_-]+)/i);
+    const cleanedForm: LineSettings = {
+      ...form,
+      liffId: match && match[1] ? match[1] : rawLiff,
+    };
+    setForm(cleanedForm);
+    onSaveSettings(cleanedForm);
+    storageService.saveSettings(cleanedForm);
     setSavedNotice(true);
     setTimeout(() => {
       setSavedNotice(false);
@@ -90,6 +106,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <p className="text-[11px] text-slate-500 mt-1.5">
               หากเว้นว่างไว้ ระบบจะใช้เอนจินจำลองการตรวจ AI ภาษาไทยคุณภาพสูงให้อัตโนมัติทันที
             </p>
+          </div>
+
+          {/* Mascot Custom Image URL */}
+          <div className="bg-amber-50/70 p-4 rounded-2xl border border-amber-200/80 space-y-2">
+            <div className="flex items-center gap-3">
+              <img
+                src={form.mascotImageUrl?.trim() || '/khunmoo-mascot.png'}
+                alt="คุณหมูทวง"
+                className="w-12 h-12 rounded-2xl object-cover border-2 border-amber-400 bg-white shrink-0"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = '/khunmoo-mascot.png';
+                }}
+              />
+              <div className="flex-1">
+                <label className="font-bold text-amber-950 block">
+                  🐷 รูปคุณหมูทวงในการ์ด LINE (URL รูปภาพ HTTPS):
+                </label>
+                <p className="text-[11px] text-amber-800">
+                  เว้นว่างไว้เพื่อใช้รูปมาสคอตคุณหมูทวง 3D ของระบบ หรือวางลิงก์รูปหมูของคุณครูเองได้ครับ
+                </p>
+              </div>
+            </div>
+            <input
+              type="text"
+              placeholder="https://krunmootuang.web.app/khunmoo-mascot.png (ค่าเริ่มต้น)"
+              value={form.mascotImageUrl || ''}
+              onChange={(e) => setForm({ ...form, mascotImageUrl: e.target.value })}
+              className="w-full p-2.5 bg-white border border-amber-300 rounded-xl outline-none focus:ring-2 focus:ring-amber-400 text-slate-800 font-mono"
+            />
           </div>
 
           {/* LINE Settings */}

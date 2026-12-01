@@ -48,6 +48,8 @@ export interface Submission {
   studentId: string;
   submittedAt?: string;
   fileUrl?: string;
+  fileUrls?: string[];
+  fileNames?: string[];
   annotatedImageUrl?: string;
   status: SubmissionStatus;
   score?: number;
@@ -132,4 +134,5 @@ export interface LineSettings {
   liffId: string;
   webhookUrl: string;
   geminiApiKey: string;
+  mascotImageUrl?: string;
 }

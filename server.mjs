@@ -50,6 +50,39 @@ app.post('/api/remind-student', async (req, res) => {
     return res.status(400).json({ error: 'lineUserId is required' });
   }
 
+  const heroImageUrl = req.body.mascotImageUrl || 'https://khunmootuang.vercel.app/khunmoo-mascot.png';
+  const pendingStudents = req.body.pendingStudents || [];
+
+  const pendingBoxContents =
+    pendingStudents.length > 0
+      ? [
+          {
+            type: 'text',
+            text: `🚨 รายชื่อคนยังไม่ส่ง (${pendingStudents.length} คน):`,
+            weight: 'bold',
+            size: 'xs',
+            color: '#e11d48'
+          },
+          ...pendingStudents.slice(0, 15).map((s) => ({
+            type: 'text',
+            text: `• เลขที่ ${s.studentNumber} ${s.name}${s.nickname ? ` (${s.nickname})` : ''}`,
+            size: 'xs',
+            color: '#881337',
+            weight: 'bold',
+            margin: 'xs',
+            wrap: true
+          }))
+        ]
+      : [
+          {
+            type: 'text',
+            text: '🎉 ส่งงานครบทุกคนแล้ว เยี่ยมมาก!',
+            weight: 'bold',
+            size: 'xs',
+            color: '#059669'
+          }
+        ];
+
   const flexMessagePayload = {
     to: lineUserId,
     messages: [
@@ -61,18 +94,57 @@ app.post('/api/remind-student', async (req, res) => {
           size: 'mega',
           header: {
             type: 'box',
-            layout: 'vertical',
+            layout: 'horizontal',
             backgroundColor: '#e11d48',
-            paddingAll: '16px',
+            paddingAll: '14px',
+            spacing: 'md',
+            alignItems: 'center',
             contents: [
               {
-                type: 'text',
-                text: '🐷 คุณหมูทวง V.2 แจ้งเตือนการบ้าน!',
-                color: '#ffffff',
-                weight: 'bold',
-                size: 'md'
+                type: 'box',
+                layout: 'vertical',
+                width: '44px',
+                height: '44px',
+                cornerRadius: '22px',
+                backgroundColor: '#ffffff',
+                contents: [
+                  {
+                    type: 'image',
+                    url: heroImageUrl,
+                    size: 'full',
+                    aspectMode: 'cover',
+                    aspectRatio: '1:1'
+                  }
+                ]
+              },
+              {
+                type: 'box',
+                layout: 'vertical',
+                flex: 1,
+                contents: [
+                  {
+                    type: 'text',
+                    text: '🐷 คุณหมูทวง V.2 แจ้งเตือนการบ้าน!',
+                    color: '#ffffff',
+                    weight: 'bold',
+                    size: 'sm'
+                  },
+                  {
+                    type: 'text',
+                    text: 'ส่งงานได้ทีละหลายไฟล์พร้อมกัน ✨',
+                    color: '#ffe4e6',
+                    size: 'xxs'
+                  }
+                ]
               }
             ]
+          },
+          hero: {
+            type: 'image',
+            url: heroImageUrl,
+            size: 'full',
+            aspectRatio: '20:10',
+            aspectMode: 'cover'
           },
           body: {
             type: 'box',
@@ -91,7 +163,7 @@ app.post('/api/remind-student', async (req, res) => {
                 layout: 'horizontal',
                 margin: 'md',
                 contents: [
-                  { type: 'text', text: 'กำหนดส่ง:', size: 'sm', color: '#e11d48', weight: 'bold', flex: 3 },
+                  { type: 'text', text: '⏰ กำหนดส่ง:', size: 'sm', color: '#e11d48', weight: 'bold', flex: 3 },
                   { type: 'text', text: `${dueDate} น.`, size: 'sm', color: '#e11d48', weight: 'bold', flex: 5 }
                 ]
               },
@@ -100,9 +172,18 @@ app.post('/api/remind-student', async (req, res) => {
                 layout: 'horizontal',
                 margin: 'xs',
                 contents: [
-                  { type: 'text', text: 'รางวัล:', size: 'sm', color: '#059669', flex: 3 },
+                  { type: 'text', text: '🎁 รางวัล:', size: 'sm', color: '#059669', flex: 3 },
                   { type: 'text', text: `+${maxScore} คะแนน & 🥚 ไข่สุ่ม`, size: 'sm', color: '#059669', weight: 'bold', flex: 5 }
                 ]
+              },
+              {
+                type: 'box',
+                layout: 'vertical',
+                margin: 'md',
+                paddingAll: '10px',
+                backgroundColor: '#fff1f2',
+                cornerRadius: '10px',
+                contents: pendingBoxContents
               }
             ]
           },
@@ -117,7 +198,7 @@ app.post('/api/remind-student', async (req, res) => {
                 color: '#06C755',
                 action: {
                   type: 'uri',
-                  label: '🚀 ส่งงานทันที (LIFF)',
+                  label: '🚀 กดส่งการบ้านทันที (LIFF)',
                   uri: liffUrl || 'https://liff.line.me/YOUR_LIFF_ID'
                 }
               }
