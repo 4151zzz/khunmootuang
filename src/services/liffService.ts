@@ -64,6 +64,28 @@ class LiffService {
       console.error('LIFF close window error:', err);
     }
   }
+
+  async shareFlexMessage(altText: string, flexBubble: Record<string, unknown>): Promise<boolean> {
+    try {
+      if (!liff.isLoggedIn()) {
+        liff.login();
+        return false;
+      }
+      if (liff.isApiAvailable('shareTargetPicker')) {
+        const res = await liff.shareTargetPicker([
+          {
+            type: 'flex',
+            altText,
+            contents: flexBubble as any
+          }
+        ]);
+        return Boolean(res);
+      }
+    } catch (err) {
+      console.warn('ShareTargetPicker error:', err);
+    }
+    return false;
+  }
 }
 
 export const liffService = new LiffService();

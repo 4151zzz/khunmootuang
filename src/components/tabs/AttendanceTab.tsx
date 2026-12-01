@@ -213,53 +213,53 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
                 </div>
 
                 {/* Status Toggle Buttons */}
-                <div className="flex items-center gap-1.5 self-end sm:self-center">
+                <div className="flex items-center gap-1 sm:gap-1.5 w-full sm:w-auto justify-between sm:justify-start">
                   <button
                     onClick={() => setStudentStatus(student.id, 'present')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 ${
+                    className={`flex-1 sm:flex-initial justify-center px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 ${
                       currentStatus === 'present'
                         ? 'bg-emerald-600 text-white shadow-sm'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                     }`}
                   >
                     <Check className="w-3.5 h-3.5" />
-                    มา
+                    <span>มา</span>
                   </button>
 
                   <button
                     onClick={() => setStudentStatus(student.id, 'late')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 ${
+                    className={`flex-1 sm:flex-initial justify-center px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 ${
                       currentStatus === 'late'
                         ? 'bg-amber-500 text-white shadow-sm'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                     }`}
                   >
                     <Clock className="w-3.5 h-3.5" />
-                    สาย
+                    <span>สาย</span>
                   </button>
 
                   <button
                     onClick={() => setStudentStatus(student.id, 'leave')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 ${
+                    className={`flex-1 sm:flex-initial justify-center px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 ${
                       currentStatus === 'leave'
                         ? 'bg-blue-600 text-white shadow-sm'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                     }`}
                   >
                     <AlertTriangle className="w-3.5 h-3.5" />
-                    ลา
+                    <span>ลา</span>
                   </button>
 
                   <button
                     onClick={() => setStudentStatus(student.id, 'absent')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 ${
+                    className={`flex-1 sm:flex-initial justify-center px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 ${
                       currentStatus === 'absent'
                         ? 'bg-rose-600 text-white shadow-sm'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                     }`}
                   >
                     <XCircle className="w-3.5 h-3.5" />
-                    ขาด
+                    <span>ขาด</span>
                   </button>
                 </div>
               </div>

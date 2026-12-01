@@ -105,10 +105,10 @@ export const LineConnectGuideModal: React.FC<LineConnectGuideModalProps> = ({
         </div>
 
         {/* Tab switchers */}
-        <div className="px-6 pt-3 bg-slate-50 border-b border-slate-200 flex items-center gap-4 text-xs font-bold">
+        <div className="px-4 sm:px-6 pt-3 bg-slate-50 border-b border-slate-200 flex items-center gap-3 sm:gap-4 text-xs font-bold overflow-x-auto no-scrollbar whitespace-nowrap">
           <button
             onClick={() => setActiveStepTab('architecture')}
-            className={`pb-3 border-b-2 flex items-center gap-1.5 transition-all ${
+            className={`pb-3 border-b-2 flex items-center gap-1.5 transition-all shrink-0 ${
               activeStepTab === 'architecture'
                 ? 'border-emerald-600 text-emerald-700'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -119,7 +119,7 @@ export const LineConnectGuideModal: React.FC<LineConnectGuideModalProps> = ({
 
           <button
             onClick={() => setActiveStepTab('binding_simulator')}
-            className={`pb-3 border-b-2 flex items-center gap-1.5 transition-all ${
+            className={`pb-3 border-b-2 flex items-center gap-1.5 transition-all shrink-0 ${
               activeStepTab === 'binding_simulator'
                 ? 'border-emerald-600 text-emerald-700'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -130,7 +130,7 @@ export const LineConnectGuideModal: React.FC<LineConnectGuideModalProps> = ({
 
           <button
             onClick={() => setActiveStepTab('setup_steps')}
-            className={`pb-3 border-b-2 flex items-center gap-1.5 transition-all ${
+            className={`pb-3 border-b-2 flex items-center gap-1.5 transition-all shrink-0 ${
               activeStepTab === 'setup_steps'
                 ? 'border-emerald-600 text-emerald-700'
                 : 'border-transparent text-slate-500 hover:text-slate-800'

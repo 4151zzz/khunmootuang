@@ -60,20 +60,20 @@ export const SeatingGridTab: React.FC<SeatingGridTabProps> = ({
       </div>
 
       {/* Classroom Seating Grid Blackboard/Platform */}
-      <div className="bg-slate-100 p-6 rounded-3xl border border-slate-300 shadow-inner">
+      <div className="bg-slate-100 p-3.5 sm:p-6 rounded-3xl border border-slate-300 shadow-inner overflow-x-auto no-scrollbar">
         
         {/* Front Whiteboard / Teacher Podium */}
-        <div className="max-w-md mx-auto mb-8 bg-slate-800 text-white py-2 px-6 rounded-2xl text-center shadow-md border-b-4 border-slate-950 flex items-center justify-center gap-2">
-          <span className="text-xs font-bold tracking-widest uppercase text-emerald-400">
+        <div className="max-w-md mx-auto mb-6 sm:mb-8 bg-slate-800 text-white py-2 px-4 sm:px-6 rounded-2xl text-center shadow-md border-b-4 border-slate-950 flex items-center justify-center gap-2">
+          <span className="text-[11px] sm:text-xs font-bold tracking-widest uppercase text-emerald-400">
             [ หน้าห้องเรียน / กระดานดำ ]
           </span>
           <span>{mascotEmoji}</span>
         </div>
 
         {/* Grid of Desks */}
-        <div className="space-y-4 max-w-4xl mx-auto">
+        <div className="space-y-3 sm:space-y-4 max-w-4xl mx-auto min-w-[280px]">
           {rows.map((r) => (
-            <div key={r} className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+            <div key={r} className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
               {cols.map((c) => {
                 const student = students.find((s) => s.seatRow === r && s.seatCol === c);
 

@@ -32,7 +32,7 @@ export const MascotBanner: React.FC<MascotBannerProps> = ({
   ];
 
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-800 via-teal-900 to-slate-900 text-white shadow-xl border-4 border-emerald-950 p-6 sm:p-8 mb-8">
+    <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-emerald-800 via-teal-900 to-slate-900 text-white shadow-xl border-2 sm:border-4 border-emerald-950 p-3.5 sm:p-8 mb-4 sm:mb-8">
       {/* Texture chalkboard overlay */}
       <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px] pointer-events-none"></div>
 
@@ -43,17 +43,17 @@ export const MascotBanner: React.FC<MascotBannerProps> = ({
       <div className="relative z-10">
         
         {/* Top Header: Mascot & Bubble */}
-        <div className="flex flex-col md:flex-row items-center md:items-start gap-5 justify-between pb-6 border-b border-white/15">
-          <div className="flex items-center gap-4 text-center md:text-left">
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center text-4xl sm:text-5xl shadow-inner border border-white/20 animate-bounceSubtle">
+        <div className="flex flex-col lg:flex-row items-center lg:items-start gap-3.5 sm:gap-5 justify-between pb-4 sm:pb-6 border-b border-white/15">
+          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-3 sm:gap-4 text-center sm:text-left">
+            <div className="w-12 h-12 sm:w-20 sm:h-20 rounded-xl sm:rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center text-2xl sm:text-5xl shadow-inner border border-white/20 animate-bounceSubtle shrink-0">
               {mascotEmoji}
             </div>
             <div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-900 text-xs font-black shadow-sm mb-1.5">
-                <Sparkles className="w-3.5 h-3.5" />
-                สรุป{mascotName} V.2 จัดการชั้นเรียนครบจบในที่เดียว!
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-amber-400 text-slate-900 text-[10px] sm:text-xs font-black shadow-sm mb-1">
+                <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                สรุป{mascotName} V.2 จัดการชั้นเรียนครบวงจร!
               </div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-wide">
+              <h2 className="text-lg sm:text-3xl font-extrabold text-white tracking-wide">
                 ยินดีต้อนรับสู่ห้องเรียนอัจฉริยะ ✨
               </h2>
               <p className="text-emerald-200 text-xs sm:text-sm mt-0.5 font-light">
@@ -63,8 +63,8 @@ export const MascotBanner: React.FC<MascotBannerProps> = ({
           </div>
 
           {/* Interactive Mascot Speech Bubble */}
-          <div className="bg-white/95 text-slate-800 rounded-2xl p-4 shadow-xl border-2 border-emerald-400/40 max-w-sm relative">
-            <div className="absolute -left-2 top-1/2 -translate-y-1/2 w-3 h-3 bg-white rotate-45 border-l-2 border-b-2 border-emerald-400/40 hidden md:block"></div>
+          <div className="bg-white/95 text-slate-800 rounded-2xl p-3 sm:p-4 shadow-xl border-2 border-emerald-400/40 w-full sm:max-w-sm relative">
+            <div className="absolute -left-2 top-1/2 -translate-y-1/2 w-3 h-3 bg-white rotate-45 border-l-2 border-b-2 border-emerald-400/40 hidden lg:block"></div>
             <p className="text-xs sm:text-sm font-medium leading-relaxed">
               {totalStudents === 0 ? (
                 <>
@@ -90,16 +90,16 @@ export const MascotBanner: React.FC<MascotBannerProps> = ({
           </div>
         </div>
 
-        {/* 6-Step Workflow Navigation bar (as in the infographic) */}
-        <div className="pt-6">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
-              <span>★</span> จัดการชั้นเรียนได้ถึง 6 ขั้นตอน <span>★</span>
+        {/* 6-Step Workflow Navigation bar */}
+        <div className="pt-4 sm:pt-6">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1">
+              <span>★</span> 6 ขั้นตอนจัดการชั้นเรียน <span>★</span>
             </h3>
-            <span className="text-[11px] text-emerald-200/80">คลิกที่ขั้นตอนเพื่อดูและสลับขั้นตอนได้ทันที</span>
+            <span className="text-[10px] sm:text-[11px] text-emerald-200/80">แตะเพื่อสลับขั้นตอน</span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
             {steps.map((st) => {
               const Icon = st.icon;
               const isActive = activeStep === st.num;
@@ -107,33 +107,33 @@ export const MascotBanner: React.FC<MascotBannerProps> = ({
                 <button
                   key={st.num}
                   onClick={() => onStepClick(st.num)}
-                  className={`group relative text-left p-3.5 rounded-2xl transition-all border ${
+                  className={`group relative text-left p-2 sm:p-3 rounded-2xl transition-all border ${
                     isActive
                       ? 'bg-white text-slate-900 border-amber-400 shadow-xl scale-[1.02] ring-2 ring-amber-400/50'
                       : 'bg-white/10 hover:bg-white/15 text-white border-white/10 hover:border-white/20'
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center justify-between mb-1.5">
                     <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors ${
+                      className={`w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl flex items-center justify-center transition-colors ${
                         isActive
                           ? 'bg-emerald-600 text-white shadow-md'
                           : 'bg-white/10 text-emerald-300 group-hover:bg-emerald-500 group-hover:text-white'
                       }`}
                     >
-                      <Icon className="w-5 h-5" />
+                      <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
                     <span
-                      className={`text-[10px] font-black px-1.5 py-0.5 rounded-md ${
+                      className={`text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-md ${
                         isActive ? 'bg-amber-100 text-amber-800' : 'bg-white/10 text-white/70'
                       }`}
                     >
-                      ขั้นที่ {st.num}
+                      ขั้น {st.num}
                     </span>
                   </div>
-                  <div className="font-bold text-sm leading-snug">{st.label}</div>
+                  <div className="font-bold text-xs sm:text-sm leading-snug">{st.label}</div>
                   <div
-                    className={`text-[11px] mt-0.5 leading-tight line-clamp-1 ${
+                    className={`text-[10px] sm:text-[11px] mt-0.5 leading-tight line-clamp-1 ${
                       isActive ? 'text-slate-500' : 'text-emerald-200/70'
                     }`}
                   >

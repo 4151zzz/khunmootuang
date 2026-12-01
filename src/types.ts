@@ -8,6 +8,7 @@ export interface Classroom {
   gradeLevel?: string;
   academicYear?: string;
   description?: string;
+  lineGroupId?: string;
 }
 
 export interface Student {

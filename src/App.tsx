@@ -374,11 +374,11 @@ export function App() {
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <main className={`flex-1 w-full mx-auto transition-all ${role === 'student' ? 'max-w-xl p-0 sm:px-4 sm:py-6' : 'max-w-7xl px-2.5 sm:px-6 lg:px-8 py-3 sm:py-6'}`}>
         
         {/* Role Mode 1: Teacher Dashboard */}
         {role === 'teacher' && (
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-6">
             
             {/* Mascot Banner with 6 Steps */}
             <MascotBanner
@@ -393,8 +393,8 @@ export function App() {
               onQuickRemind={() => setShowLineModal(true)}
             />
 
-            {/* Feature Tabs Bar */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none">
+            {/* Feature Tabs Bar - Smooth swipeable on mobile */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar touch-pan-x -mx-2.5 px-2.5 sm:mx-0 sm:px-0">
               {teacherTabs.map((t) => {
                 const Icon = t.icon;
                 const isActive = activeTab === t.id;
@@ -587,6 +587,15 @@ export function App() {
           assignment={assignments[0]}
           students={students}
           mascot={mascot}
+          settings={settings}
+          onOpenSettings={() => {
+            setShowLineModal(false);
+            setShowSettingsModal(true);
+          }}
+          onTestStudentSubmit={() => {
+            setShowLineModal(false);
+            setRole('student');
+          }}
         />
       )}
 

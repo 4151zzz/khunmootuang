@@ -24,10 +24,18 @@ app.post('/webhook', (req, res) => {
       replyWelcomeMessage(event.replyToken, studentLineId);
     }
 
-    // Message event (เมื่อนักเรียนพิมพ์คุยในแชท)
+    // Join event (เมื่อดึง LINE OA เข้ากลุ่ม LINE ของห้องเรียน)
+    if (event.type === 'join' && event.source.type === 'group') {
+      const groupId = event.source.groupId;
+      console.log('บอทถูกดึงเข้ากลุ่ม LINE แล้ว! Group ID:', groupId);
+      replyGroupWelcomeMessage(event.replyToken, groupId);
+    }
+
+    // Message event (เมื่อนักเรียนพิมพ์คุยในแชทส่วนตัว หรือในกลุ่ม)
     if (event.type === 'message' && event.message.type === 'text') {
       const text = event.message.text.trim();
-      handleUserText(event.replyToken, event.source.userId, text);
+      const groupId = event.source.type === 'group' ? event.source.groupId : null;
+      handleUserText(event.replyToken, event.source.userId, text, groupId);
     }
   }
 
@@ -163,8 +171,53 @@ async function replyWelcomeMessage(replyToken, userId) {
   });
 }
 
+// Helper: ตอบกลับเมื่อบอทถูกดึงเข้ากลุ่ม LINE
+async function replyGroupWelcomeMessage(replyToken, groupId) {
+  const payload = {
+    replyToken,
+    messages: [
+      {
+        type: 'text',
+        text: `🐷 สวัสดีครับทุกคน! คุณหมูทวงเข้าร่วมกลุ่มห้องเรียนเรียบร้อยแล้ว ✨\n\n📌 รหัสกลุ่ม (LINE Group ID):\n${groupId}\n\n👉 คุณครูสามารถคัดลอกรหัสนี้ไปใส่ในห้องเรียนบนหน้าเว็บ เพื่อส่งแจ้งเตือนการบ้านเข้ากลุ่มนี้ได้ทันที (ประหยัดโควตา LINE OA ได้มาก!)`
+      }
+    ]
+  };
+
+  await fetch('https://api.line.me/v2/bot/message/reply', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${LINE_CHANNEL_ACCESS_TOKEN}`
+    },
+    body: JSON.stringify(payload)
+  });
+}
+
 // Helper: ตอบกลับข้อความนักเรียน
-async function handleUserText(replyToken, userId, text) {
+async function handleUserText(replyToken, userId, text, groupId) {
+  if (text.includes('รหัสกลุ่ม') || text.toLowerCase().includes('groupid')) {
+    if (groupId) {
+      const payload = {
+        replyToken,
+        messages: [
+          {
+            type: 'text',
+            text: `📍 รหัสกลุ่มนี้คือ:\n${groupId}\n\n(นำรหัสนี้ไปบันทึกในหน้าเว็บของคุณครู เพื่อยิงแจ้งเตือนเข้ากลุ่มได้เลยครับ)`
+          }
+        ]
+      };
+      await fetch('https://api.line.me/v2/bot/message/reply', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${LINE_CHANNEL_ACCESS_TOKEN}`
+        },
+        body: JSON.stringify(payload)
+      });
+      return;
+    }
+  }
+
   if (text.includes('ส่งงาน') || text.includes('การบ้าน')) {
     const payload = {
       replyToken,

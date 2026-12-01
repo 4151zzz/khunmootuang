@@ -378,16 +378,16 @@ export const ManageClassModal: React.FC<ManageClassModalProps> = ({
             <div className="space-y-4">
               
               {/* Top Controls: Filter by Class + Action buttons */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200/80">
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="font-bold text-slate-700">เลือกดูห้องเรียน:</label>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 p-3 sm:p-4 rounded-2xl border border-slate-200/80">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <label className="font-bold text-slate-700">ห้องเรียน:</label>
                   <select
                     value={currentFilterClass}
                     onChange={(e) => {
                       setCurrentFilterClass(e.target.value);
                       onSelectClass(e.target.value);
                     }}
-                    className="font-bold bg-white border border-slate-300 rounded-xl px-3 py-1.5 outline-none text-slate-800"
+                    className="font-bold bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 outline-none text-slate-800 text-xs"
                   >
                     {classrooms.map((c) => (
                       <option key={c.id} value={c.name}>
@@ -397,74 +397,67 @@ export const ManageClassModal: React.FC<ManageClassModalProps> = ({
                   </select>
                   <button
                     onClick={handleQuickPromptAddClass}
-                    className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold rounded-xl border border-emerald-200 flex items-center gap-1 transition-colors"
+                    className="px-2 sm:px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold rounded-xl border border-emerald-200 flex items-center gap-1 transition-colors text-xs"
                     title="เพิ่มห้องเรียนใหม่ทันที"
                   >
                     <Plus className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>เพิ่มห้องใหม่</span>
+                    <span>+ ห้อง</span>
                   </button>
-                  <span className="text-slate-400">({currentClassStudents.length} คน)</span>
+                  <span className="text-slate-400 text-xs">({currentClassStudents.length} คน)</span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <button
                     onClick={() => setShowBatchModal(true)}
-                    className="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold rounded-xl border border-indigo-200 flex items-center gap-1.5 transition-colors"
+                    className="flex-1 sm:flex-initial px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold rounded-xl border border-indigo-200 flex items-center justify-center gap-1.5 transition-colors text-xs"
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5" />
-                    ⚡ นำเข้ารายชื่อด่วน (วางข้อความ)
+                    <span>⚡ นำเข้ารายชื่อด่วน</span>
                   </button>
 
                   <button
                     onClick={handleOpenAddStudent}
-                    className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
+                    className="flex-1 sm:flex-initial px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all text-xs"
                   >
                     <Plus className="w-3.5 h-3.5 text-amber-400" />
-                    เพิ่มนักเรียน
+                    <span>+ เพิ่มนักเรียน</span>
                   </button>
                 </div>
               </div>
 
-              {/* Students Table */}
+              {/* Students Table & Mobile Card List */}
               <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-                <div className="grid grid-cols-12 gap-2 p-3 bg-slate-100 font-bold text-slate-600 text-[11px]">
-                  <div className="col-span-1 text-center">เลขที่</div>
-                  <div className="col-span-1 text-center">รูป</div>
-                  <div className="col-span-4">ชื่อ - นามสกุล</div>
-                  <div className="col-span-2">ชื่อเล่น</div>
-                  <div className="col-span-2 text-center">โต๊ะ (แถว/คอลัมน์)</div>
-                  <div className="col-span-2 text-right">จัดการ</div>
-                </div>
-
-                <div className="divide-y divide-slate-100">
+                
+                {/* Mobile View: Card List */}
+                <div className="sm:hidden divide-y divide-slate-100">
                   {currentClassStudents.length > 0 ? (
                     currentClassStudents.map((std) => (
-                      <div
-                        key={std.id}
-                        className="grid grid-cols-12 gap-2 p-3 items-center hover:bg-slate-50 transition-colors"
-                      >
-                        <div className="col-span-1 text-center font-bold text-slate-700">
-                          {std.studentNumber}
+                      <div key={std.id} className="p-3 flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="text-xs font-black bg-slate-100 text-slate-700 px-2 py-1 rounded-md shrink-0">
+                            #{std.studentNumber}
+                          </span>
+                          <span className="text-xl shrink-0">{std.avatar}</span>
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-800 text-xs truncate">
+                              {std.name} <span className="text-slate-500 font-normal">({std.nickname})</span>
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              ที่นั่ง: แถว {std.seatRow}, โต๊ะ {std.seatCol}
+                            </div>
+                          </div>
                         </div>
-                        <div className="col-span-1 text-center text-lg">{std.avatar}</div>
-                        <div className="col-span-4 font-bold text-slate-800 truncate">
-                          {std.name}
-                        </div>
-                        <div className="col-span-2 text-slate-600">{std.nickname}</div>
-                        <div className="col-span-2 text-center text-slate-500 font-mono">
-                          แถว {std.seatRow}, คอลัมน์ {std.seatCol}
-                        </div>
-                        <div className="col-span-2 flex items-center justify-end gap-1">
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             onClick={() => handleOpenEditStudent(std)}
-                            className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
+                            className="p-1.5 text-slate-600 hover:text-slate-900 bg-slate-100 rounded-lg transition-colors"
                             title="แก้ไขข้อมูล"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => handleDeleteStudent(std.id, std.name)}
-                            className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
+                            className="p-1.5 text-rose-500 hover:text-rose-700 bg-rose-50 rounded-lg transition-colors"
                             title="ลบนักเรียน"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -477,6 +470,61 @@ export const ManageClassModal: React.FC<ManageClassModalProps> = ({
                       ยังไม่มีนักเรียนในห้อง {currentFilterClass}
                     </div>
                   )}
+                </div>
+
+                {/* Desktop & Tablet View: Grid Table */}
+                <div className="hidden sm:block">
+                  <div className="grid grid-cols-12 gap-2 p-3 bg-slate-100 font-bold text-slate-600 text-[11px]">
+                    <div className="col-span-1 text-center">เลขที่</div>
+                    <div className="col-span-1 text-center">รูป</div>
+                    <div className="col-span-4">ชื่อ - นามสกุล</div>
+                    <div className="col-span-2">ชื่อเล่น</div>
+                    <div className="col-span-2 text-center">โต๊ะ (แถว/คอลัมน์)</div>
+                    <div className="col-span-2 text-right">จัดการ</div>
+                  </div>
+
+                  <div className="divide-y divide-slate-100">
+                    {currentClassStudents.length > 0 ? (
+                      currentClassStudents.map((std) => (
+                        <div
+                          key={std.id}
+                          className="grid grid-cols-12 gap-2 p-3 items-center hover:bg-slate-50 transition-colors"
+                        >
+                          <div className="col-span-1 text-center font-bold text-slate-700">
+                            {std.studentNumber}
+                          </div>
+                          <div className="col-span-1 text-center text-lg">{std.avatar}</div>
+                          <div className="col-span-4 font-bold text-slate-800 truncate">
+                            {std.name}
+                          </div>
+                          <div className="col-span-2 text-slate-600">{std.nickname}</div>
+                          <div className="col-span-2 text-center text-slate-500 font-mono">
+                            แถว {std.seatRow}, คอลัมน์ {std.seatCol}
+                          </div>
+                          <div className="col-span-2 flex items-center justify-end gap-1">
+                            <button
+                              onClick={() => handleOpenEditStudent(std)}
+                              className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
+                              title="แก้ไขข้อมูล"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteStudent(std.id, std.name)}
+                              className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
+                              title="ลบนักเรียน"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="p-8 text-center text-slate-400">
+                        ยังไม่มีนักเรียนในห้อง {currentFilterClass}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 

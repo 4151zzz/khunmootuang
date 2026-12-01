@@ -59,7 +59,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   };
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-slate-100 pb-16 flex flex-col shadow-2xl rounded-3xl overflow-hidden border border-slate-300">
+    <div className="w-full max-w-xl mx-auto min-h-[100dvh] bg-slate-100 pb-20 flex flex-col shadow-2xl sm:rounded-3xl sm:border sm:border-slate-300 sm:my-3 overflow-hidden">
       
       {/* LINE LIFF Header Bar */}
       <div className="bg-[#24303c] text-white px-4 py-3 flex items-center justify-between shadow">

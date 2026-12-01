@@ -173,6 +173,27 @@ export const CanvasAnnotateModal: React.FC<CanvasAnnotateModalProps> = ({
     }
   };
 
+  const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    if (e.touches.length === 1) {
+      const touch = e.touches[0];
+      handleMouseDown({ clientX: touch.clientX, clientY: touch.clientY } as any);
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    if (e.touches.length === 1) {
+      const touch = e.touches[0];
+      handleMouseMove({ clientX: touch.clientX, clientY: touch.clientY } as any);
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    handleMouseUp();
+  };
+
   const handleUndo = () => {
     if (history.length <= 1) return;
     const canvas = canvasRef.current;
@@ -361,7 +382,7 @@ export const CanvasAnnotateModal: React.FC<CanvasAnnotateModalProps> = ({
         </div>
 
         {/* Canvas Area */}
-        <div className="flex-1 bg-slate-200/80 p-4 overflow-auto flex items-center justify-center min-h-[360px]">
+        <div className="flex-1 bg-slate-200/80 p-2 sm:p-4 overflow-auto flex items-center justify-center min-h-[280px] sm:min-h-[360px]">
           <div className="bg-white rounded-xl shadow-lg overflow-hidden border border-slate-300">
             <canvas
               ref={canvasRef}
@@ -369,29 +390,33 @@ export const CanvasAnnotateModal: React.FC<CanvasAnnotateModalProps> = ({
               onMouseMove={handleMouseMove}
               onMouseUp={handleMouseUp}
               onMouseLeave={handleMouseUp}
+              onTouchStart={handleTouchStart}
+              onTouchMove={handleTouchMove}
+              onTouchEnd={handleTouchEnd}
+              style={{ touchAction: 'none' }}
               className="cursor-crosshair block max-w-full h-auto"
             />
           </div>
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
-          <span className="text-xs text-slate-500">
-            💡 คลิกแล้วลากเพื่อเขียนตรวจ หรือคลิกเพื่อประทับตราสแตมป์ตรวจแล้ว
+        <div className="p-3 sm:p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2.5">
+          <span className="text-[11px] sm:text-xs text-slate-500 text-center sm:text-left">
+            💡 คลิกหรือใช้นิ้ว/ปากกาแตะเขียนตรวจ หรือคลิกเพื่อประทับตราสแตมป์
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
             <button
               onClick={onClose}
-              className="px-4 py-2 text-slate-600 hover:bg-slate-200/60 rounded-xl text-xs font-bold transition-colors"
+              className="flex-1 sm:flex-initial px-4 py-2 text-slate-600 hover:bg-slate-200/60 rounded-xl text-xs font-bold transition-colors text-center"
             >
               ยกเลิก
             </button>
             <button
               onClick={handleSave}
-              className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/20 active:scale-95 transition-all"
+              className="flex-1 sm:flex-initial px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/20 active:scale-95 transition-all text-center"
             >
               <Check className="w-4 h-4" />
-              บันทึกการตรวจลงใบงาน
+              <span>บันทึกการตรวจ</span>
             </button>
           </div>
         </div>

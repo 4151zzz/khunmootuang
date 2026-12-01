@@ -263,25 +263,25 @@ export const AiGradingModal: React.FC<AiGradingModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-            <AlertCircle className="w-3.5 h-3.5 text-slate-400" />
+        <div className="p-3 sm:p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2.5">
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 text-center sm:text-left">
+            <AlertCircle className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <span>ครูสามารถปรับคะแนนและความเห็นได้ก่อนยืนยันผล</span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
             <button
               onClick={onClose}
-              className="px-4 py-2 text-slate-600 hover:bg-slate-200/60 rounded-xl text-xs font-bold transition-colors"
+              className="flex-1 sm:flex-initial px-4 py-2 text-slate-600 hover:bg-slate-200/60 rounded-xl text-xs font-bold transition-colors text-center"
             >
               ปิด
             </button>
             {result && (
               <button
                 onClick={handleConfirm}
-                className="px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/20 active:scale-95 transition-all"
+                className="flex-1 sm:flex-initial px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/20 active:scale-95 transition-all text-center"
               >
                 <Check className="w-4 h-4" />
-                บันทึกผลคะแนน & แจ้งเตือนนักเรียน
+                <span>บันทึกผลคะแนน</span>
               </button>
             )}
           </div>

@@ -106,8 +106,8 @@ export const StudentOnboarding: React.FC<StudentOnboardingProps> = ({
   };
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-slate-900/5 sm:py-6 px-3 flex flex-col justify-center">
-      <div className="bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
+    <div className="w-full max-w-lg mx-auto min-h-[100dvh] p-0 sm:py-6 sm:px-3 flex flex-col justify-center">
+      <div className="bg-white sm:rounded-3xl shadow-xl sm:border sm:border-slate-200 overflow-hidden min-h-[100dvh] sm:min-h-0 flex flex-col justify-between">
         
         {/* Header Banner */}
         <div className="bg-gradient-to-br from-rose-500 via-pink-600 to-amber-500 text-white p-6 text-center relative overflow-hidden">

@@ -143,15 +143,15 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     <div className="space-y-6">
       
       {/* Top Bar: Assignment Selector + Actions */}
-      <div className="bg-white p-4 sm:p-5 rounded-3xl shadow-sm border border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+      <div className="bg-white p-3.5 sm:p-5 rounded-3xl shadow-sm border border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 w-full lg:w-auto">
           <label className="text-xs font-bold text-slate-500 uppercase tracking-wider shrink-0">
             เลือกการบ้าน:
           </label>
           <select
             value={selectedAssignmentId}
             onChange={(e) => setSelectedAssignmentId(e.target.value)}
-            className="font-bold text-sm bg-slate-100 text-slate-800 border border-slate-200 rounded-2xl px-4 py-2 outline-none cursor-pointer focus:ring-2 focus:ring-rose-400"
+            className="font-bold text-xs sm:text-sm bg-slate-100 text-slate-800 border border-slate-200 rounded-2xl px-3 sm:px-4 py-2 outline-none cursor-pointer focus:ring-2 focus:ring-rose-400 w-full sm:w-auto max-w-full truncate"
           >
             {assignments.length === 0 ? (
               <option value="">(ยังไม่มีการบ้านในระบบ)</option>
@@ -165,29 +165,29 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           </select>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap w-full lg:w-auto">
           <button
             onClick={() => onOpenLineModal(currentAssignment)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#06C755] hover:bg-[#05B34C] text-white rounded-2xl text-xs font-bold shadow-sm active:scale-95 transition-all"
+            className="inline-flex items-center gap-1 px-3 sm:px-4 py-2 bg-[#06C755] hover:bg-[#05B34C] text-white rounded-2xl text-[11px] sm:text-xs font-bold shadow-sm active:scale-95 transition-all"
           >
             <BellRing className="w-3.5 h-3.5" />
-            ส่ง LINE ทวงงาน (Flex Card)
+            <span>LINE ทวงงาน (Flex Card)</span>
           </button>
 
           <button
             onClick={exportGradebookCSV}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-2xl text-xs font-bold border border-emerald-200 transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-2xl text-[11px] sm:text-xs font-bold border border-emerald-200 transition-colors"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-            Export Sheets
+            <span>Export Sheets</span>
           </button>
 
           <button
             onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl text-xs font-bold shadow-md active:scale-95 transition-all"
+            className="inline-flex items-center gap-1 px-3 sm:px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl text-[11px] sm:text-xs font-bold shadow-md active:scale-95 transition-all"
           >
             <Plus className="w-3.5 h-3.5 text-amber-400" />
-            มอบหมายงานใหม่
+            <span>มอบหมายงานใหม่</span>
           </button>
         </div>
       </div>
@@ -279,11 +279,11 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
       <div className="bg-white rounded-3xl shadow-sm border border-slate-200/80 overflow-hidden">
         
         {/* Filter Tab bar */}
-        <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50">
-          <div className="flex items-center gap-1 bg-slate-200/60 p-1 rounded-2xl text-xs">
+        <div className="p-3 sm:p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50">
+          <div className="flex items-center gap-1 bg-slate-200/60 p-1 rounded-2xl text-xs overflow-x-auto max-w-full no-scrollbar">
             <button
               onClick={() => setFilterStatus('all')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${
                 filterStatus === 'all' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -291,7 +291,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             </button>
             <button
               onClick={() => setFilterStatus('pending')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${
                 filterStatus === 'pending'
                   ? 'bg-rose-500 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -301,7 +301,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             </button>
             <button
               onClick={() => setFilterStatus('submitted')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${
                 filterStatus === 'submitted'
                   ? 'bg-amber-500 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -311,7 +311,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
             </button>
             <button
               onClick={() => setFilterStatus('graded')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${
                 filterStatus === 'graded'
                   ? 'bg-emerald-600 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -322,7 +322,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           </div>
 
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-slate-500">เลือกดูมุมมองขั้นตอน:</span>
+            <span className="text-slate-500 hidden sm:inline">เลือกดูขั้นตอน:</span>
             <div className="flex items-center gap-1">
               {[1, 2, 3, 4, 5, 6].map((st) => (
                 <button
