@@ -5,6 +5,7 @@ import {
   Submission,
   AttendanceRecord,
   ExamSession,
+  ExamLog,
   WordCloudItem,
   LivePoll,
   LiveRoomConfig,
@@ -76,7 +77,7 @@ export function App() {
   const [assignments, setAssignments] = useState<Assignment[]>(() => storageService.getAssignments());
   const [submissions, setSubmissions] = useState<Submission[]>(() => storageService.getSubmissions());
   const [attendance, setAttendance] = useState<AttendanceRecord>(() => storageService.getAttendance());
-  const [exam, setExam] = useState<ExamSession>(() => storageService.getExam());
+  const [exams, setExams] = useState<ExamSession[]>(() => storageService.getExams());
   const [wordCloud, setWordCloud] = useState<WordCloudItem[]>(() => storageService.getWordCloud());
   const [poll, setPoll] = useState<LivePoll>(() => storageService.getPoll());
   const [liveConfig, setLiveConfig] = useState<LiveRoomConfig>(() => storageService.getLiveConfig());
@@ -177,7 +178,7 @@ export function App() {
       onAssignmentsChange: (data) => setAssignments(data),
       onSubmissionsChange: (data) => setSubmissions(data),
       onAttendanceChange: (data) => setAttendance(data),
-      onExamChange: (data) => setExam(data),
+      onExamsChange: (data) => setExams(data),
       onWordCloudChange: (data) => setWordCloud(data),
       onPollChange: (data) => setPoll(data),
       onLiveConfigChange: (data) => setLiveConfig(data),
@@ -228,8 +229,8 @@ export function App() {
   }, [attendance]);
 
   useEffect(() => {
-    storageService.saveExam(exam);
-  }, [exam]);
+    storageService.saveExams(exams);
+  }, [exams]);
 
   useEffect(() => {
     storageService.saveWordCloud(wordCloud);
@@ -268,6 +269,16 @@ export function App() {
   const handleVoteLivePoll = async (optionIndex: number) => {
     const next = await storageService.voteLivePoll(optionIndex);
     setPoll(next);
+  };
+
+  const handleSaveExams = (updatedExams: ExamSession[]) => {
+    setExams(updatedExams);
+    storageService.saveExams(updatedExams, true);
+  };
+
+  const handleUpdateExamLog = async (examId: string, log: ExamLog) => {
+    const next = await storageService.updateExamLog(examId, log);
+    setExams(next);
   };
 
   const handleCreateAssignment = (newAssignment: Assignment) => {
@@ -585,10 +596,12 @@ export function App() {
 
               {activeTab === 'exam' && (
                 <ExamGuardTab
-                  exam={exam}
+                  exams={exams}
                   students={students}
+                  classrooms={classrooms}
+                  assignments={assignments}
                   selectedClass={selectedClass}
-                  onUpdateExam={setExam}
+                  onSaveExams={handleSaveExams}
                   mascot={mascot}
                 />
               )}
@@ -701,12 +714,15 @@ export function App() {
                   wordCloud={wordCloud}
                   poll={poll}
                   liveConfig={liveConfig}
+                  exams={exams}
                   initialTab={isDirectLiveMode ? 'live' : 'assignments'}
                   onOpenCanvas={(sub, std, asg) => setCanvasModalData({ submission: sub, student: std, assignment: asg })}
                   onOpenHatchModal={(std) => setHatchModalStudent(std)}
                   onUploadHomework={handleUploadHomework}
                   onSubmitLiveWord={handleSubmitLiveWord}
                   onVoteLivePoll={handleVoteLivePoll}
+                  onUpdateExamLog={handleUpdateExamLog}
+                  onAwardExamExp={(stdId, exp) => handleAwardPoints(stdId, exp, 'ทำข้อสอบออนไลน์')}
                   mascot={mascot}
                   mascotImageUrl={settings.mascotImageUrl}
                   lineProfile={lineProfile}

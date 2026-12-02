@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Student, Assignment, Submission, MascotType, WordCloudItem, LivePoll, LiveRoomConfig } from '../types';
+import { Student, Assignment, Submission, MascotType, WordCloudItem, LivePoll, LiveRoomConfig, ExamSession, ExamLog } from '../types';
 import {
   CheckCircle2,
   Clock,
@@ -15,12 +15,14 @@ import {
   FileText,
   Plus,
   Images,
-  Radio
+  Radio,
+  FileCheck2
 } from 'lucide-react';
 import { sound } from '../services/soundService';
 import { LineUserProfile } from '../services/liffService';
 import { alertService } from '../services/alertService';
 import { StudentLiveRoom } from './student/StudentLiveRoom';
+import { StudentExamView } from './student/StudentExamView';
 
 interface StudentPortalProps {
   currentStudent: Student;
@@ -29,7 +31,8 @@ interface StudentPortalProps {
   wordCloud: WordCloudItem[];
   poll: LivePoll;
   liveConfig: LiveRoomConfig;
-  initialTab?: 'assignments' | 'pets' | 'live';
+  exams: ExamSession[];
+  initialTab?: 'assignments' | 'exams' | 'pets' | 'live';
   onOpenCanvas: (submission: Submission, student: Student, assignment: Assignment) => void;
   onOpenHatchModal: (student: Student) => void;
   onUploadHomework: (
@@ -40,6 +43,8 @@ interface StudentPortalProps {
   ) => void;
   onSubmitLiveWord: (word: string) => Promise<void> | void;
   onVoteLivePoll: (optionIndex: number) => Promise<void> | void;
+  onUpdateExamLog: (examId: string, log: ExamLog) => Promise<void> | void;
+  onAwardExamExp?: (studentId: string, exp: number) => void;
   mascot: MascotType;
   mascotImageUrl?: string;
   lineProfile?: LineUserProfile | null;
@@ -106,17 +111,20 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   wordCloud,
   poll,
   liveConfig,
+  exams,
   initialTab = 'assignments',
   onOpenCanvas,
   onOpenHatchModal,
   onUploadHomework,
   onSubmitLiveWord,
   onVoteLivePoll,
+  onUpdateExamLog,
+  onAwardExamExp,
   mascotImageUrl,
   lineProfile,
   onRebind,
 }) => {
-  const [activeTab, setActiveTab] = useState<'assignments' | 'pets' | 'live'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'assignments' | 'exams' | 'pets' | 'live'>(initialTab);
   const [uploadingAsgId, setUploadingAsgId] = useState<string | null>(null);
   const [stagedFiles, setStagedFiles] = useState<{ url: string; name: string }[]>([]);
   const [isProcessingFiles, setIsProcessingFiles] = useState(false);
@@ -330,14 +338,35 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       <div className="flex bg-white border-b border-slate-200 text-xs font-bold">
         <button
           onClick={() => setActiveTab('assignments')}
-          className={`flex-1 py-3 text-center border-b-2 transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`flex-1 py-3 text-center border-b-2 transition-all flex items-center justify-center gap-1 cursor-pointer ${
             activeTab === 'assignments'
               ? 'border-rose-500 text-rose-600 bg-rose-50/30'
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
           <BookOpen className="w-3.5 h-3.5" />
-          <span>การบ้านของฉัน ({displayAssignments.length})</span>
+          <span>การบ้าน ({displayAssignments.length})</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('exams')}
+          className={`flex-1 py-3 text-center border-b-2 transition-all flex items-center justify-center gap-1 cursor-pointer ${
+            activeTab === 'exams'
+              ? 'border-indigo-500 text-indigo-600 bg-indigo-50/30'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <FileCheck2 className="w-3.5 h-3.5" />
+          <span>
+            ข้อสอบ (
+            {
+              exams.filter(
+                (ex) =>
+                  ex.active &&
+                  (!ex.classroom || ex.classroom === 'ทุกห้อง' || ex.classroom === currentStudent.classroom)
+              ).length
+            }
+            )
+          </span>
         </button>
         <button
           onClick={() => setActiveTab('pets')}
@@ -680,6 +709,16 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {/* Tab 2: Exams */}
+      {activeTab === 'exams' && (
+        <StudentExamView
+          currentStudent={currentStudent}
+          exams={exams}
+          onUpdateExamLog={onUpdateExamLog}
+          onAwardExamExp={onAwardExamExp}
+        />
       )}
 
       {/* Tab 3: Live Room */}

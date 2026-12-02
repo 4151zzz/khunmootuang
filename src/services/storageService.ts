@@ -1,4 +1,4 @@
-import { Student, Assignment, Submission, AttendanceRecord, ExamSession, WordCloudItem, LivePoll, LiveRoomConfig, LineSettings, MascotType, Classroom } from '../types';
+import { Student, Assignment, Submission, AttendanceRecord, ExamSession, ExamLog, WordCloudItem, LivePoll, LiveRoomConfig, LineSettings, MascotType, Classroom } from '../types';
 import { INITIAL_ATTENDANCE, INITIAL_EXAM, INITIAL_WORD_CLOUD, INITIAL_POLL, INITIAL_LIVE_CONFIG } from '../mockData';
 import { db } from '../firebase';
 import { doc, getDoc, setDoc, onSnapshot, runTransaction, Unsubscribe } from 'firebase/firestore';
@@ -10,6 +10,7 @@ const STORAGE_KEYS = {
   SUBMISSIONS: 'khunmoo_submissions',
   ATTENDANCE: 'khunmoo_attendance',
   EXAM: 'khunmoo_exam',
+  EXAMS: 'khunmoo_exams',
   WORD_CLOUD: 'khunmoo_wordcloud',
   POLL: 'khunmoo_poll',
   LIVE_CONFIG: 'khunmoo_live_config',
@@ -93,6 +94,7 @@ export interface RealtimeSyncCallbacks {
   onSubmissionsChange?: (submissions: Submission[]) => void;
   onAttendanceChange?: (attendance: AttendanceRecord) => void;
   onExamChange?: (exam: ExamSession) => void;
+  onExamsChange?: (exams: ExamSession[]) => void;
   onWordCloudChange?: (items: WordCloudItem[]) => void;
   onPollChange?: (poll: LivePoll) => void;
   onLiveConfigChange?: (config: LiveRoomConfig) => void;
@@ -160,6 +162,7 @@ export const storageService = {
     bindDoc('submissions', STORAGE_KEYS.SUBMISSIONS, INITIAL_SUBMISSIONS_SAFE, callbacks.onSubmissionsChange);
     bindDoc('attendance', STORAGE_KEYS.ATTENDANCE, INITIAL_ATTENDANCE, callbacks.onAttendanceChange);
     bindDoc('exam', STORAGE_KEYS.EXAM, INITIAL_EXAM, callbacks.onExamChange);
+    bindDoc('exams', STORAGE_KEYS.EXAMS, [INITIAL_EXAM], callbacks.onExamsChange);
     bindDoc('wordCloud', STORAGE_KEYS.WORD_CLOUD, INITIAL_WORD_CLOUD, callbacks.onWordCloudChange);
     bindDoc('poll', STORAGE_KEYS.POLL, INITIAL_POLL, callbacks.onPollChange);
     bindDoc('liveConfig', STORAGE_KEYS.LIVE_CONFIG, INITIAL_LIVE_CONFIG, callbacks.onLiveConfigChange);
@@ -387,6 +390,65 @@ export const storageService = {
   saveExam(exam: ExamSession, force = false) {
     localStorage.setItem(STORAGE_KEYS.EXAM, JSON.stringify(exam));
     syncToFirestore('exam', exam, force);
+  },
+
+  getExams(): ExamSession[] {
+    const raw = localStorage.getItem(STORAGE_KEYS.EXAMS);
+    if (!raw) {
+      return [INITIAL_EXAM];
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [INITIAL_EXAM];
+    } catch {
+      return [INITIAL_EXAM];
+    }
+  },
+
+  saveExams(exams: ExamSession[], force = false) {
+    if (force) {
+      loadedFromCloud['exams'] = true;
+    }
+    localStorage.setItem(STORAGE_KEYS.EXAMS, JSON.stringify(exams));
+    syncToFirestore('exams', exams, force);
+  },
+
+  // Atomic transaction to update or insert a student's exam log without overwriting concurrent students
+  async updateExamLog(examId: string, log: ExamLog): Promise<ExamSession[]> {
+    const mergeLog = (list: ExamSession[]): ExamSession[] => {
+      return list.map((ex) => {
+        if (ex.id !== examId) return ex;
+        const existingIdx = ex.logs.findIndex((l) => l.studentId === log.studentId);
+        const nextLogs =
+          existingIdx >= 0
+            ? ex.logs.map((l, idx) => (idx === existingIdx ? { ...l, ...log } : l))
+            : [...ex.logs, log];
+        return { ...ex, logs: nextLogs };
+      });
+    };
+
+    try {
+      const docRef = doc(db, 'classroom_data', 'exams');
+      const nextList = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(docRef);
+        const current: ExamSession[] =
+          snap.exists() && Array.isArray(snap.data()?.data)
+            ? snap.data().data
+            : this.getExams();
+        const updated = mergeLog(current);
+        tx.set(docRef, { data: sanitizeForFirestore(updated), updatedAt: Date.now() }, { merge: true });
+        return updated;
+      });
+      const jsonStr = JSON.stringify(nextList);
+      lastSavedJson['exams'] = jsonStr;
+      localStorage.setItem(STORAGE_KEYS.EXAMS, jsonStr);
+      return nextList;
+    } catch (err) {
+      console.warn('updateExamLog transaction fallback:', err);
+      const updated = mergeLog(this.getExams());
+      this.saveExams(updated, true);
+      return updated;
+    }
   },
 
   getWordCloud(): WordCloudItem[] {

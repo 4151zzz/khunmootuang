@@ -92,27 +92,36 @@ export interface AttendanceRecord {
   }[];
 }
 
+export interface ExamQuestion {
+  id: number;
+  question: string;
+  options: string[];
+  correctIndex: number;
+}
+
+export interface ExamLog {
+  studentId: string;
+  studentName: string;
+  switchCount: number;
+  lastBlurTime?: string;
+  status: 'in_progress' | 'submitted' | 'flagged';
+  score?: number;
+  totalQuestions?: number;
+  submittedAt?: string;
+  answers?: Record<number, number>;
+}
+
 export interface ExamSession {
   id: string;
   title: string;
   subject: string;
   classroom: string;
   durationMinutes: number;
-  questions: {
-    id: number;
-    question: string;
-    options: string[];
-    correctIndex: number;
-  }[];
+  description?: string;
+  createdAt?: string;
+  questions: ExamQuestion[];
   active: boolean;
-  logs: {
-    studentId: string;
-    studentName: string;
-    switchCount: number;
-    lastBlurTime?: string;
-    status: 'in_progress' | 'submitted' | 'flagged';
-    score?: number;
-  }[];
+  logs: ExamLog[];
 }
 
 export interface WordCloudItem {
