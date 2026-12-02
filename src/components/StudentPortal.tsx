@@ -1,5 +1,5 @@
-import React, { useState, useRef } from 'react';
-import { Student, Assignment, Submission, MascotType } from '../types';
+import React, { useState, useRef, useEffect } from 'react';
+import { Student, Assignment, Submission, MascotType, WordCloudItem, LivePoll, LiveRoomConfig } from '../types';
 import {
   CheckCircle2,
   Clock,
@@ -14,16 +14,22 @@ import {
   X,
   FileText,
   Plus,
-  Images
+  Images,
+  Radio
 } from 'lucide-react';
 import { sound } from '../services/soundService';
 import { LineUserProfile } from '../services/liffService';
 import { alertService } from '../services/alertService';
+import { StudentLiveRoom } from './student/StudentLiveRoom';
 
 interface StudentPortalProps {
   currentStudent: Student;
   assignments: Assignment[];
   submissions: Submission[];
+  wordCloud: WordCloudItem[];
+  poll: LivePoll;
+  liveConfig: LiveRoomConfig;
+  initialTab?: 'assignments' | 'pets' | 'live';
   onOpenCanvas: (submission: Submission, student: Student, assignment: Assignment) => void;
   onOpenHatchModal: (student: Student) => void;
   onUploadHomework: (
@@ -32,6 +38,8 @@ interface StudentPortalProps {
     fileUrls: string[],
     fileNames?: string[]
   ) => void;
+  onSubmitLiveWord: (word: string) => Promise<void> | void;
+  onVoteLivePoll: (optionIndex: number) => Promise<void> | void;
   mascot: MascotType;
   mascotImageUrl?: string;
   lineProfile?: LineUserProfile | null;
@@ -95,19 +103,29 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   currentStudent,
   assignments,
   submissions,
+  wordCloud,
+  poll,
+  liveConfig,
+  initialTab = 'assignments',
   onOpenCanvas,
   onOpenHatchModal,
   onUploadHomework,
+  onSubmitLiveWord,
+  onVoteLivePoll,
   mascotImageUrl,
   lineProfile,
   onRebind,
 }) => {
-  const [activeTab, setActiveTab] = useState<'assignments' | 'pets'>('assignments');
+  const [activeTab, setActiveTab] = useState<'assignments' | 'pets' | 'live'>(initialTab);
   const [uploadingAsgId, setUploadingAsgId] = useState<string | null>(null);
   const [stagedFiles, setStagedFiles] = useState<{ url: string; name: string }[]>([]);
   const [isProcessingFiles, setIsProcessingFiles] = useState(false);
   const [lightboxUrls, setLightboxUrls] = useState<string[] | null>(null);
   const [lightboxIdx, setLightboxIdx] = useState(0);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   // Auto-open assignment if ?assignmentId=... is present in URL (from LINE Flex Card click)
   React.useEffect(() => {
@@ -331,6 +349,17 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         >
           <Sparkles className="w-3.5 h-3.5" />
           <span>สัตว์เลี้ยง ({currentStudent.pets.length})</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('live')}
+          className={`flex-1 py-3 text-center border-b-2 transition-all flex items-center justify-center gap-1.5 ${
+            activeTab === 'live'
+              ? 'border-purple-600 text-purple-600 bg-purple-50/40'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <Radio className={`w-3.5 h-3.5 ${liveConfig.isOpen ? 'text-emerald-500 animate-pulse' : ''}`} />
+          <span>จอสด</span>
         </button>
       </div>
 
@@ -650,6 +679,20 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
               ยังไม่มีสัตว์เลี้ยง ส่งการบ้านตรงเวลาเพื่อรับไข่สุ่ม!
             </div>
           )}
+        </div>
+      )}
+
+      {/* Tab 3: Live Room */}
+      {activeTab === 'live' && (
+        <div className="flex-1 overflow-y-auto">
+          <StudentLiveRoom
+            wordCloud={wordCloud}
+            poll={poll}
+            liveConfig={liveConfig}
+            onSubmitWord={onSubmitLiveWord}
+            onVotePoll={onVoteLivePoll}
+            classroomName={currentStudent.classroom}
+          />
         </div>
       )}
 

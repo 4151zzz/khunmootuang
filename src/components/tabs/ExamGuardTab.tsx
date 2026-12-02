@@ -6,6 +6,7 @@ import { sound } from '../../services/soundService';
 interface ExamGuardTabProps {
   exam: ExamSession;
   students: Student[];
+  selectedClass?: string;
   onUpdateExam: (updated: ExamSession) => void;
   mascot: 'pig' | 'chicken';
 }
@@ -13,6 +14,7 @@ interface ExamGuardTabProps {
 export const ExamGuardTab: React.FC<ExamGuardTabProps> = ({
   exam,
   students,
+  selectedClass,
   onUpdateExam,
   mascot,
 }) => {
@@ -120,7 +122,7 @@ export const ExamGuardTab: React.FC<ExamGuardTabProps> = ({
               <ShieldAlert className="w-3.5 h-3.5 text-rose-600" />
               ระบบสอบออนไลน์ Anti-cheat Guard
             </span>
-            <span className="text-xs text-slate-500 font-medium">ห้อง {exam.classroom}</span>
+            <span className="text-xs text-slate-500 font-medium">ห้อง {selectedClass || exam.classroom}</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-black text-slate-800 m-0">
             ระบบสอบ: รู้ทันทีเมื่อเด็กออกจากหน้าจอ ⏱️

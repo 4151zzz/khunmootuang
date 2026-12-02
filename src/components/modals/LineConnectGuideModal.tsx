@@ -222,7 +222,7 @@ export const LineConnectGuideModal: React.FC<LineConnectGuideModalProps> = ({
                     <div className="space-y-2">
                       <div className="flex items-center gap-2 text-[11px] bg-slate-50 p-2.5 rounded-xl">
                         <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">1</span>
-                        <span>เมื่อเปิดเว็บครั้งแรก ระบบตรวจพบว่ายังไม่เคยผูก LINE จึงถามว่า: <em>&ldquo;คุณคือนักเรียนคนไหนในห้อง ม.4/1?&rdquo;</em></span>
+                        <span>เมื่อเปิดเว็บครั้งแรก ระบบตรวจพบว่ายังไม่เคยผูก LINE จึงถามว่า: <em>&ldquo;คุณคือนักเรียนคนไหนในห้อง {selectedClass}?&rdquo;</em></span>
                       </div>
                       <div className="flex items-center gap-2 text-[11px] bg-slate-50 p-2.5 rounded-xl">
                         <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">2</span>

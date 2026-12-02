@@ -31,6 +31,7 @@ interface AssignmentsTabProps {
   onOpenLineModal: (assignment: Assignment, targetStudentId?: string) => void;
   onUpdateSubmission: (updated: Submission) => void;
   onCreateAssignment: (newAssignment: Assignment) => void;
+  onUpdateAssignment?: (updated: Assignment) => void;
   onDeleteAssignment?: (assignmentId: string) => void;
   onClearAllAssignments?: () => void;
   mascot: MascotType;
@@ -48,20 +49,21 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   onOpenLineModal,
   onUpdateSubmission,
   onCreateAssignment,
+  onUpdateAssignment,
   onDeleteAssignment,
   onClearAllAssignments,
   mascot,
 }) => {
-  // Filter assignments by selectedClass (fallback to all if none match)
-  const classAssignments = assignments.filter(
+  // Filter assignments strictly by selectedClass so deleted/other classrooms don't leak in
+  const displayAssignments = assignments.filter(
     (a) => !a.classroom || a.classroom === selectedClass
   );
-  const displayAssignments = classAssignments.length > 0 ? classAssignments : assignments;
 
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>(
     displayAssignments[0]?.id || ''
   );
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingAssignmentId, setEditingAssignmentId] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'submitted' | 'graded'>('all');
   const [previewFilesModal, setPreviewFilesModal] = useState<{
     studentName: string;
@@ -135,11 +137,56 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     return true;
   });
 
+  const handleOpenCreateModal = () => {
+    setEditingAssignmentId(null);
+    setNewTitle('');
+    setNewSubject('วิทยาการคำนวณ');
+    setNewDueDate('พรุ่งนี้ 17:00');
+    setNewMaxScore(10);
+    setNewDescription('');
+    setNewRubrics('ความถูกต้อง, ความคิดสร้างสรรค์, การส่งตรงเวลา');
+    setShowCreateModal(true);
+  };
+
+  const handleOpenEditModal = () => {
+    if (!currentAssignment) return;
+    setEditingAssignmentId(currentAssignment.id);
+    setNewTitle(currentAssignment.title);
+    setNewSubject(currentAssignment.subject);
+    setNewDueDate(currentAssignment.dueDate);
+    setNewMaxScore(currentAssignment.maxScore);
+    setNewDescription(currentAssignment.description);
+    setNewRubrics(currentAssignment.rubrics.join(', '));
+    setShowCreateModal(true);
+  };
+
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle) return;
 
     sound.playCoin();
+    const parsedRubrics = newRubrics
+      .split(',')
+      .map((r) => r.trim())
+      .filter(Boolean);
+
+    if (editingAssignmentId && currentAssignment && onUpdateAssignment) {
+      onUpdateAssignment({
+        ...currentAssignment,
+        title: newTitle.trim(),
+        subject: newSubject.trim(),
+        description: newDescription.trim(),
+        dueDate: newDueDate.trim(),
+        maxScore: Number(newMaxScore) || 10,
+        rubrics: parsedRubrics,
+      });
+      setEditingAssignmentId(null);
+      setShowCreateModal(false);
+      setNewTitle('');
+      setNewDescription('');
+      return;
+    }
+
     const created: Assignment = {
       id: `asg-${Date.now()}`,
       title: newTitle.trim(),
@@ -148,10 +195,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
       description: newDescription.trim(),
       dueDate: newDueDate.trim(),
       maxScore: Number(newMaxScore) || 10,
-      rubrics: newRubrics
-        .split(',')
-        .map((r) => r.trim())
-        .filter(Boolean),
+      rubrics: parsedRubrics,
       createdAt: new Date().toISOString().replace('T', ' ').slice(0, 16),
       step: 1,
       reminderSentCount: 0
@@ -250,12 +294,23 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           </button>
 
           <button
-            onClick={() => setShowCreateModal(true)}
+            onClick={handleOpenCreateModal}
             className="inline-flex items-center gap-1 px-3 sm:px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl text-[11px] sm:text-xs font-bold shadow-md active:scale-95 transition-all cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5 text-amber-400" />
             <span>มอบหมายงานใหม่</span>
           </button>
+
+          {currentAssignment && onUpdateAssignment && (
+            <button
+              onClick={handleOpenEditModal}
+              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-2xl text-[11px] sm:text-xs font-bold border border-indigo-200 transition-colors cursor-pointer"
+              title="แก้ไขรายละเอียดการบ้านหัวข้อนี้"
+            >
+              <Edit2 className="w-3.5 h-3.5 text-indigo-600" />
+              <span>แก้ไขงาน</span>
+            </button>
+          )}
 
           {currentAssignment && onDeleteAssignment && (
             <button
@@ -546,13 +601,58 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                       </div>
                     ) : (
                       <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-100 text-amber-800 font-bold border border-amber-200 w-fit">
-                        ส่งแล้ว ({allFiles.length} ไฟล์) • รอตรวจ
+                        {allFiles.length > 0 ? `ส่งแล้ว (${allFiles.length} ไฟล์) • รอตรวจ` : 'ส่งที่โต๊ะครูแล้ว • รอตรวจ'}
                       </span>
                     )}
                   </div>
 
                   {/* Actions per student */}
                   <div className="flex items-center gap-2 flex-wrap">
+                    {/* Desk submission quick checkbox */}
+                    <label
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-all select-none ${
+                        !isPending
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-emerald-50/50 hover:border-emerald-200'
+                      }`}
+                      title="ติ๊กเพื่อเช็คชื่อว่านักเรียนส่งงานที่โต๊ะครูแล้ว"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={!isPending}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          sound.playTap();
+                          if (checked) {
+                            onUpdateSubmission({
+                              ...submission,
+                              status: submission.score !== undefined ? 'graded' : 'submitted_ontime',
+                              submittedAt:
+                                submission.submittedAt ||
+                                `${new Date().toLocaleTimeString('th-TH', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })} น. (ส่งที่โต๊ะครู)`,
+                              teacherComment:
+                                submission.teacherComment || 'ส่งงานที่โต๊ะครูเรียบร้อย',
+                            });
+                          } else {
+                            onUpdateSubmission({
+                              ...submission,
+                              status: 'pending',
+                              submittedAt: undefined,
+                              score: undefined,
+                              teacherComment:
+                                submission.teacherComment === 'ส่งงานที่โต๊ะครูเรียบร้อย'
+                                  ? undefined
+                                  : submission.teacherComment,
+                            });
+                          }
+                        }}
+                        className="w-3.5 h-3.5 accent-emerald-600 rounded cursor-pointer"
+                      />
+                      <span>ส่งที่โต๊ะครู</span>
+                    </label>
                     {isPending ? (
                       <button
                         onClick={() => onOpenLineModal(currentAssignment, student.id)}
@@ -615,15 +715,19 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         </div>
       </div>
 
-      {/* Create Assignment Modal */}
+      {/* Create / Edit Assignment Modal */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-fadeIn">
           <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 border border-slate-200">
             <h3 className="text-lg font-black text-slate-900 mb-1">
-              📝 สร้างงานใหม่สำหรับห้อง {selectedClass}
+              {editingAssignmentId
+                ? `✏️ แก้ไขการบ้าน (${currentAssignment?.classroom || selectedClass})`
+                : `📝 สร้างงานใหม่สำหรับห้อง ${selectedClass}`}
             </h3>
             <p className="text-xs text-slate-500 mb-4">
-              กำหนดหัวข้อ เกณฑ์ และส่งการ์ดคุณหมูทวงเข้า LINE ของนักเรียนห้อง {selectedClass}
+              {editingAssignmentId
+                ? 'ปรับปรุงหัวข้อ กำหนดส่ง คะแนนเต็ม หรือเกณฑ์การตรวจของงานนี้'
+                : `กำหนดหัวข้อ เกณฑ์ และส่งการ์ดคุณหมูทวงเข้า LINE ของนักเรียนห้อง ${selectedClass}`}
             </p>
 
             <form onSubmit={handleCreateSubmit} className="space-y-3.5 text-xs">
@@ -694,7 +798,10 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
               <div className="pt-3 flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowCreateModal(false)}
+                  onClick={() => {
+                    setShowCreateModal(false);
+                    setEditingAssignmentId(null);
+                  }}
                   className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-bold cursor-pointer"
                 >
                   ยกเลิก
@@ -703,7 +810,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                   type="submit"
                   className="px-5 py-2 bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 text-white rounded-xl font-bold shadow-md active:scale-95 transition-all cursor-pointer"
                 >
-                  ยืนยันมอบหมายงาน
+                  {editingAssignmentId ? 'บันทึกการแก้ไข' : 'ยืนยันมอบหมายงาน'}
                 </button>
               </div>
             </form>

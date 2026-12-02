@@ -31,6 +31,7 @@ interface LineSimulatorModalProps {
   onOpenSettings?: () => void;
   onTestStudentSubmit?: (assignment: Assignment) => void;
   initialStudentId?: string;
+  selectedClass?: string;
 }
 
 export const LineSimulatorModal: React.FC<LineSimulatorModalProps> = ({
@@ -45,9 +46,14 @@ export const LineSimulatorModal: React.FC<LineSimulatorModalProps> = ({
   onOpenSettings,
   onTestStudentSubmit,
   initialStudentId,
+  selectedClass,
 }) => {
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>(
-    assignment?.id || assignments[0]?.id || ''
+    assignment?.id ||
+      (selectedClass
+        ? assignments.find((a) => !a.classroom || a.classroom === selectedClass)?.id
+        : assignments[0]?.id) ||
+      ''
   );
   const [targetType, setTargetType] = useState<'all' | 'pending' | 'single'>(
     initialStudentId ? 'single' : 'pending'
@@ -77,14 +83,17 @@ export const LineSimulatorModal: React.FC<LineSimulatorModalProps> = ({
 
   // Active assignment
   const activeAssignment: Assignment = useMemo(() => {
+    const classFallback = selectedClass
+      ? assignments.find((a) => !a.classroom || a.classroom === selectedClass)
+      : assignments[0];
     return (
       assignments.find((a) => a.id === selectedAssignmentId) ||
       assignment ||
-      assignments[0] || {
+      classFallback || {
         id: 'asg-default',
         title: 'การบ้านแบบฝึกหัดประจำสัปดาห์',
         subject: 'ทั่วไป',
-        classroom: 'ม.4/1',
+        classroom: selectedClass || 'ห้องเรียน',
         description: 'โปรดส่งงานการบ้านผ่านระบบคุณหมูทวงเพื่อสะสม EXP และฟักไข่สัตว์เลี้ยง',
         dueDate: 'วันนี้ 23:59',
         maxScore: 10,
@@ -94,7 +103,7 @@ export const LineSimulatorModal: React.FC<LineSimulatorModalProps> = ({
         reminderSentCount: 0
       }
     );
-  }, [assignments, selectedAssignmentId, assignment]);
+  }, [assignments, selectedAssignmentId, assignment, selectedClass]);
 
   // Students belonging to this assignment classroom
   const classroomStudents = useMemo(() => {

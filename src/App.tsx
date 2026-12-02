@@ -7,6 +7,7 @@ import {
   ExamSession,
   WordCloudItem,
   LivePoll,
+  LiveRoomConfig,
   LineSettings,
   MascotType,
   UserRole,
@@ -27,6 +28,7 @@ import { GalleryTab } from './components/tabs/GalleryTab';
 import { RandomizerTab } from './components/tabs/RandomizerTab';
 import { StudentPortal } from './components/StudentPortal';
 import { StudentOnboarding } from './components/student/StudentOnboarding';
+import { StudentLiveRoom } from './components/student/StudentLiveRoom';
 import { liffService, LineUserProfile } from './services/liffService';
 
 // Modals
@@ -77,7 +79,16 @@ export function App() {
   const [exam, setExam] = useState<ExamSession>(() => storageService.getExam());
   const [wordCloud, setWordCloud] = useState<WordCloudItem[]>(() => storageService.getWordCloud());
   const [poll, setPoll] = useState<LivePoll>(() => storageService.getPoll());
+  const [liveConfig, setLiveConfig] = useState<LiveRoomConfig>(() => storageService.getLiveConfig());
   const [settings, setSettings] = useState<LineSettings>(() => storageService.getSettings());
+
+  const [isDirectLiveMode, setIsDirectLiveMode] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('tab') === 'live' || params.get('live') === '1';
+    }
+    return false;
+  });
 
   const [showManageClassModal, setShowManageClassModal] = useState(false);
   const [showLineGuideModal, setShowLineGuideModal] = useState(false);
@@ -115,6 +126,16 @@ export function App() {
     };
     initLiff();
   }, [settings.liffId]);
+
+  // Auto-remember & auto-bind student once both LINE profile and Firestore students finish loading
+  useEffect(() => {
+    if (!lineProfile?.userId || students.length === 0 || isSwitchingStudent) return;
+    const matched = students.find((s) => s.lineUserId === lineProfile.userId);
+    if (matched && boundStudentId !== matched.id) {
+      setBoundStudentId(matched.id);
+      localStorage.setItem('khunmoo_bound_student_id', matched.id);
+    }
+  }, [lineProfile, students, boundStudentId, isSwitchingStudent]);
 
   // Modals state
   const [aiModalData, setAiModalData] = useState<{
@@ -159,6 +180,7 @@ export function App() {
       onExamChange: (data) => setExam(data),
       onWordCloudChange: (data) => setWordCloud(data),
       onPollChange: (data) => setPoll(data),
+      onLiveConfigChange: (data) => setLiveConfig(data),
       onSettingsChange: (data) => setSettings(data),
     });
 
@@ -170,6 +192,24 @@ export function App() {
   useEffect(() => {
     storageService.saveClassrooms(classrooms);
   }, [classrooms]);
+
+  // Keep selectedClass in sync if the currently selected classroom is deleted/renamed from Firestore or ManageClassModal
+  useEffect(() => {
+    if (classrooms.length > 0 && !classrooms.some((c) => c.name === selectedClass)) {
+      setSelectedClass(classrooms[0].name);
+    }
+  }, [classrooms, selectedClass]);
+
+  // Remove orphaned assignments whose classroom was already deleted (e.g. legacy ม.4/1 default assignment)
+  useEffect(() => {
+    if (classrooms.length === 0 || assignments.length === 0) return;
+    const validNames = new Set(classrooms.map((c) => c.name));
+    const cleaned = assignments.filter((a) => !a.classroom || validNames.has(a.classroom));
+    if (cleaned.length !== assignments.length) {
+      setAssignments(cleaned);
+      storageService.saveAssignments(cleaned, true);
+    }
+  }, [classrooms, assignments]);
 
   useEffect(() => {
     storageService.saveStudents(students);
@@ -200,6 +240,10 @@ export function App() {
   }, [poll]);
 
   useEffect(() => {
+    storageService.saveLiveConfig(liveConfig);
+  }, [liveConfig]);
+
+  useEffect(() => {
     storageService.saveSettings(settings);
   }, [settings]);
 
@@ -216,8 +260,30 @@ export function App() {
     storageService.addOrUpdateSubmission(updated);
   };
 
+  const handleSubmitLiveWord = async (word: string) => {
+    const next = await storageService.submitLiveWord(word);
+    setWordCloud(next);
+  };
+
+  const handleVoteLivePoll = async (optionIndex: number) => {
+    const next = await storageService.voteLivePoll(optionIndex);
+    setPoll(next);
+  };
+
   const handleCreateAssignment = (newAssignment: Assignment) => {
-    setAssignments((prev) => [newAssignment, ...prev]);
+    setAssignments((prev) => {
+      const next = [newAssignment, ...prev];
+      storageService.saveAssignments(next, true);
+      return next;
+    });
+  };
+
+  const handleUpdateAssignment = (updated: Assignment) => {
+    setAssignments((prev) => {
+      const next = prev.map((a) => (a.id === updated.id ? updated : a));
+      storageService.saveAssignments(next, true);
+      return next;
+    });
   };
 
   const handleAwardPoints = (studentId: string, points: number, _reason: string) => {
@@ -410,7 +476,15 @@ export function App() {
           onOpenLineGuide={() => setShowLineGuideModal(true)}
           onOpenSettings={() => setShowSettingsModal(true)}
           onOpenLineModal={() => handleOpenLineModal()}
-          onAddClassroom={(newClass) => setClassrooms((prev) => [...prev, newClass])}
+          onAddClassroom={(newClass) => {
+            setClassrooms((prev) => {
+              const next = prev.some((c) => c.id === newClass.id || c.name === newClass.name)
+                ? prev
+                : [...prev, newClass];
+              storageService.saveClassrooms(next, true);
+              return next;
+            });
+          }}
         />
       )}
 
@@ -475,6 +549,19 @@ export function App() {
                   onOpenLineModal={(asg, targetStudentId) => handleOpenLineModal(asg, targetStudentId)}
                   onUpdateSubmission={handleUpdateSubmission}
                   onCreateAssignment={handleCreateAssignment}
+                  onUpdateAssignment={handleUpdateAssignment}
+                  onDeleteAssignment={(asgId) => {
+                    setAssignments((prev) => {
+                      const next = prev.filter((a) => a.id !== asgId);
+                      storageService.saveAssignments(next, true);
+                      return next;
+                    });
+                    setSubmissions((prev) => {
+                      const nextSubs = prev.filter((s) => s.assignmentId !== asgId);
+                      storageService.saveSubmissions(nextSubs, true);
+                      return nextSubs;
+                    });
+                  }}
                   mascot={mascot}
                 />
               )}
@@ -483,6 +570,7 @@ export function App() {
                 <AttendanceTab
                   students={students}
                   attendance={attendance}
+                  selectedClass={selectedClass}
                   onUpdateAttendance={setAttendance}
                 />
               )}
@@ -499,6 +587,7 @@ export function App() {
                 <ExamGuardTab
                   exam={exam}
                   students={students}
+                  selectedClass={selectedClass}
                   onUpdateExam={setExam}
                   mascot={mascot}
                 />
@@ -508,8 +597,13 @@ export function App() {
                 <LiveRoomTab
                   wordCloud={wordCloud}
                   poll={poll}
+                  liveConfig={liveConfig}
+                  selectedClass={selectedClass}
                   onUpdateWordCloud={setWordCloud}
                   onUpdatePoll={setPoll}
+                  onUpdateLiveConfig={setLiveConfig}
+                  onSubmitWord={handleSubmitLiveWord}
+                  onVotePoll={handleVoteLivePoll}
                   mascot={mascot}
                 />
               )}
@@ -547,7 +641,38 @@ export function App() {
         {/* Role Mode 2: Student LIFF Portal */}
         {role === 'student' && (
           <div>
-            {!boundStudentId || isSwitchingStudent ? (
+            {isDirectLiveMode && !boundStudentId && !isSwitchingStudent ? (
+              <div className="max-w-md mx-auto min-h-screen bg-slate-100 pb-10 flex flex-col shadow-2xl rounded-3xl overflow-hidden border border-slate-300">
+                <div className="bg-[#24303c] text-white px-4 py-3 flex items-center justify-between shadow">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-full bg-rose-500 flex items-center justify-center text-lg shadow-sm">
+                      🐷
+                    </div>
+                    <div>
+                      <div className="font-bold text-xs">คุณหมูทวง จอสด</div>
+                      <div className="text-[10px] text-slate-300">ห้อง {selectedClass}</div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setIsDirectLiveMode(false);
+                      setIsSwitchingStudent(true);
+                    }}
+                    className="text-[11px] bg-white/10 hover:bg-white/20 text-amber-300 font-bold px-2.5 py-1 rounded-lg transition-all"
+                  >
+                    เข้าหน้าส่งงาน / เลือกชื่อ
+                  </button>
+                </div>
+                <StudentLiveRoom
+                  wordCloud={wordCloud}
+                  poll={poll}
+                  liveConfig={liveConfig}
+                  onSubmitWord={handleSubmitLiveWord}
+                  onVotePoll={handleVoteLivePoll}
+                  classroomName={selectedClass}
+                />
+              </div>
+            ) : !boundStudentId || isSwitchingStudent ? (
               <StudentOnboarding
                 classrooms={classrooms}
                 students={students}
@@ -559,9 +684,8 @@ export function App() {
                     const newStd = updatedStudents.find((s) => s.id === studentId);
                     if (newStd) {
                       await storageService.addOrUpdateStudent(newStd);
-                    } else {
-                      storageService.saveStudents(updatedStudents);
                     }
+                    storageService.saveStudents(updatedStudents, true);
                   }
                   setBoundStudentId(studentId);
                   localStorage.setItem('khunmoo_bound_student_id', studentId);
@@ -574,9 +698,15 @@ export function App() {
                   currentStudent={currentStudent}
                   assignments={assignments}
                   submissions={submissions}
+                  wordCloud={wordCloud}
+                  poll={poll}
+                  liveConfig={liveConfig}
+                  initialTab={isDirectLiveMode ? 'live' : 'assignments'}
                   onOpenCanvas={(sub, std, asg) => setCanvasModalData({ submission: sub, student: std, assignment: asg })}
                   onOpenHatchModal={(std) => setHatchModalStudent(std)}
                   onUploadHomework={handleUploadHomework}
+                  onSubmitLiveWord={handleSubmitLiveWord}
+                  onVoteLivePoll={handleVoteLivePoll}
                   mascot={mascot}
                   mascotImageUrl={settings.mascotImageUrl}
                   lineProfile={lineProfile}
@@ -628,10 +758,11 @@ export function App() {
         <LineSimulatorModal
           isOpen={true}
           onClose={() => setShowLineModal(false)}
-          assignment={selectedAssignmentForLine || primaryClassAssignment || assignments[0]}
+          assignment={selectedAssignmentForLine || selectedClassAssignments[0]}
           assignments={assignments}
           students={students}
           submissions={submissions}
+          selectedClass={selectedClass}
           mascot={mascot}
           settings={settings}
           initialStudentId={targetStudentForLine}
@@ -651,7 +782,10 @@ export function App() {
           isOpen={true}
           onClose={() => setShowSettingsModal(false)}
           settings={settings}
-          onSaveSettings={setSettings}
+          onSaveSettings={(next) => {
+            setSettings(next);
+            storageService.saveSettings(next, true);
+          }}
         />
       )}
 
@@ -663,8 +797,23 @@ export function App() {
           students={students}
           selectedClass={selectedClass}
           onSelectClass={setSelectedClass}
-          onSaveClassrooms={setClassrooms}
-          onSaveStudents={setStudents}
+          onSaveClassrooms={(next) => {
+            setClassrooms(next);
+            storageService.saveClassrooms(next, true);
+            // Also remove assignments belonging to deleted classrooms
+            const validNames = new Set(next.map((c) => c.name));
+            setAssignments((prevAsgs) => {
+              const filtered = prevAsgs.filter((a) => !a.classroom || validNames.has(a.classroom));
+              if (filtered.length !== prevAsgs.length) {
+                storageService.saveAssignments(filtered, true);
+              }
+              return filtered;
+            });
+          }}
+          onSaveStudents={(next) => {
+            setStudents(next);
+            storageService.saveStudents(next, true);
+          }}
         />
       )}
 

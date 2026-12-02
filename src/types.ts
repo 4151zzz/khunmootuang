@@ -128,6 +128,12 @@ export interface LivePoll {
   totalVotes: number;
 }
 
+export interface LiveRoomConfig {
+  activeMode: 'wordcloud' | 'poll';
+  wordCloudQuestion: string;
+  isOpen: boolean;
+}
+
 export interface LineSettings {
   channelAccessToken: string;
   channelSecret: string;

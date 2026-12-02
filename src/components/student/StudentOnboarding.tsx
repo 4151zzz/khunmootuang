@@ -24,11 +24,20 @@ export const StudentOnboarding: React.FC<StudentOnboardingProps> = ({
   const [selectedClass, setSelectedClass] = useState<string>(classrooms[0]?.name || 'ม.4/1');
   const [selectedStudentId, setSelectedStudentId] = useState<string>('');
   
-  // Custom new student registration tab
-  const [isRegisteringNew, setIsRegisteringNew] = useState(false);
+  // Custom new student registration tab (default to new registration if class has no students yet)
+  const [isRegisteringNew, setIsRegisteringNew] = useState<boolean>(
+    () => students.filter((s) => s.classroom === (classrooms[0]?.name || '')).length === 0
+  );
   const [newName, setNewName] = useState(lineProfile?.displayName || '');
   const [newNickname, setNewNickname] = useState('');
   const [newStudentNumber, setNewStudentNumber] = useState<number>(1);
+
+  // Prefill name from LINE profile when it arrives
+  React.useEffect(() => {
+    if (lineProfile?.displayName && !newName) {
+      setNewName(lineProfile.displayName);
+    }
+  }, [lineProfile?.displayName, newName]);
 
   // Sync selectedClass if classrooms list changes
   React.useEffect(() => {

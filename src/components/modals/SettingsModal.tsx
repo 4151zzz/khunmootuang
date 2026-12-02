@@ -20,6 +20,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [form, setForm] = useState<LineSettings>({ ...settings });
   const [savedNotice, setSavedNotice] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Sync form state whenever settings prop updates from Firestore or when modal opens
   React.useEffect(() => {
@@ -30,8 +31,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleSave = () => {
-    sound.playCoin();
+  const handleSave = async () => {
+    if (isSaving) return;
+    setIsSaving(true);
     // Clean up liffId in case user pasted full https://liff.line.me/... URL
     const rawLiff = form.liffId?.trim() || '';
     const match = rawLiff.match(/liff\.line\.me\/([0-9]+-[a-zA-Z0-9_-]+)/i);
@@ -41,7 +43,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     };
     setForm(cleanedForm);
     onSaveSettings(cleanedForm);
-    storageService.saveSettings(cleanedForm);
+    const res = await storageService.saveSettingsAsync(cleanedForm);
+    setIsSaving(false);
+
+    if (!res.ok) {
+      alertService.showWarning(
+        'บันทึกไป Firestore ไม่สำเร็จ',
+        res.error || 'กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ตหรือสิทธิ์ Firestore'
+      );
+      return;
+    }
+
+    sound.playCoin();
     setSavedNotice(true);
     setTimeout(() => {
       setSavedNotice(false);
@@ -197,7 +210,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-1 text-slate-500 text-[11px]">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>บันทึกความปลอดภัยลงเครื่อง Local Storage</span>
+            <span>บันทึกลง Cloud Firestore (ซิงค์ทุกอุปกรณ์อัตโนมัติ)</span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -208,10 +221,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </button>
             <button
               onClick={handleSave}
-              className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-md active:scale-95 transition-all"
+              disabled={isSaving}
+              className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-md active:scale-95 transition-all disabled:opacity-50"
             >
               {savedNotice ? <Check className="w-4 h-4 text-emerald-400" /> : <Save className="w-4 h-4" />}
-              {savedNotice ? 'บันทึกเรียบร้อย!' : 'บันทึกการตั้งค่า'}
+              {isSaving ? 'กำลังบันทึก...' : savedNotice ? 'บันทึกลง Firestore แล้ว!' : 'บันทึกการตั้งค่า'}
             </button>
           </div>
         </div>

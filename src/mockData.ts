@@ -1,4 +1,4 @@
-import { Student, Assignment, Submission, AttendanceRecord, ExamSession, WordCloudItem, LivePoll } from './types';
+import { Student, Assignment, Submission, AttendanceRecord, ExamSession, WordCloudItem, LivePoll, LiveRoomConfig } from './types';
 
 // Clean initial data - No mockups!
 export const INITIAL_STUDENTS: Student[] = [];
@@ -48,6 +48,12 @@ export const INITIAL_POLL: LivePoll = {
     { label: 'C: ยังงงๆ อยากให้ครูอธิบายเพิ่ม 🙋', count: 0, color: '#f59e0b' }
   ],
   totalVotes: 0
+};
+
+export const INITIAL_LIVE_CONFIG: LiveRoomConfig = {
+  activeMode: 'wordcloud',
+  wordCloudQuestion: 'คำตอบสั้นๆ ท้ายคาบ: วันนี้ได้เรียนรู้อะไร?',
+  isOpen: true
 };
 
 export const PET_CATALOG = [

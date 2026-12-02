@@ -1,7 +1,7 @@
-import { Student, Assignment, Submission, AttendanceRecord, ExamSession, WordCloudItem, LivePoll, LineSettings, MascotType, Classroom } from '../types';
-import { INITIAL_ATTENDANCE, INITIAL_EXAM, INITIAL_WORD_CLOUD, INITIAL_POLL } from '../mockData';
+import { Student, Assignment, Submission, AttendanceRecord, ExamSession, WordCloudItem, LivePoll, LiveRoomConfig, LineSettings, MascotType, Classroom } from '../types';
+import { INITIAL_ATTENDANCE, INITIAL_EXAM, INITIAL_WORD_CLOUD, INITIAL_POLL, INITIAL_LIVE_CONFIG } from '../mockData';
 import { db } from '../firebase';
-import { doc, getDoc, setDoc, onSnapshot, Unsubscribe } from 'firebase/firestore';
+import { doc, getDoc, setDoc, onSnapshot, runTransaction, Unsubscribe } from 'firebase/firestore';
 
 const STORAGE_KEYS = {
   CLASSROOMS: 'khunmoo_classrooms',
@@ -12,6 +12,7 @@ const STORAGE_KEYS = {
   EXAM: 'khunmoo_exam',
   WORD_CLOUD: 'khunmoo_wordcloud',
   POLL: 'khunmoo_poll',
+  LIVE_CONFIG: 'khunmoo_live_config',
   SETTINGS: 'khunmoo_settings',
   MASCOT: 'khunmoo_mascot_theme',
 };
@@ -94,6 +95,7 @@ export interface RealtimeSyncCallbacks {
   onExamChange?: (exam: ExamSession) => void;
   onWordCloudChange?: (items: WordCloudItem[]) => void;
   onPollChange?: (poll: LivePoll) => void;
+  onLiveConfigChange?: (config: LiveRoomConfig) => void;
   onSettingsChange?: (settings: LineSettings) => void;
 }
 
@@ -160,6 +162,7 @@ export const storageService = {
     bindDoc('exam', STORAGE_KEYS.EXAM, INITIAL_EXAM, callbacks.onExamChange);
     bindDoc('wordCloud', STORAGE_KEYS.WORD_CLOUD, INITIAL_WORD_CLOUD, callbacks.onWordCloudChange);
     bindDoc('poll', STORAGE_KEYS.POLL, INITIAL_POLL, callbacks.onPollChange);
+    bindDoc('liveConfig', STORAGE_KEYS.LIVE_CONFIG, INITIAL_LIVE_CONFIG, callbacks.onLiveConfigChange);
     bindDoc('settings', STORAGE_KEYS.SETTINGS, defaultSettings, callbacks.onSettingsChange);
 
     return () => {
@@ -420,6 +423,106 @@ export const storageService = {
     syncToFirestore('poll', poll, force);
   },
 
+  getLiveConfig(): LiveRoomConfig {
+    const raw = localStorage.getItem(STORAGE_KEYS.LIVE_CONFIG);
+    if (!raw) {
+      localStorage.setItem(STORAGE_KEYS.LIVE_CONFIG, JSON.stringify(INITIAL_LIVE_CONFIG));
+      return INITIAL_LIVE_CONFIG;
+    }
+    try {
+      return { ...INITIAL_LIVE_CONFIG, ...JSON.parse(raw) };
+    } catch {
+      return INITIAL_LIVE_CONFIG;
+    }
+  },
+
+  saveLiveConfig(config: LiveRoomConfig) {
+    localStorage.setItem(STORAGE_KEYS.LIVE_CONFIG, JSON.stringify(config));
+    syncToFirestore('liveConfig', config);
+  },
+
+  // Atomic transaction to submit a word to the live WordCloud without overwriting concurrent submissions
+  async submitLiveWord(rawWord: string): Promise<WordCloudItem[]> {
+    const cleanWord = rawWord.trim();
+    if (!cleanWord) return this.getWordCloud();
+
+    const vibrantColors = ['#f43f5e', '#0ea5e9', '#ec4899', '#10b981', '#8b5cf6', '#f59e0b', '#06b6d4', '#84cc16'];
+    const mergeWord = (list: WordCloudItem[]): WordCloudItem[] => {
+      const idx = list.findIndex((w) => w.word.toLowerCase() === cleanWord.toLowerCase());
+      if (idx >= 0) {
+        return list.map((w, i) => (i === idx ? { ...w, count: w.count + 1 } : w));
+      }
+      return [
+        ...list,
+        {
+          id: `word-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          word: cleanWord,
+          count: 1,
+          color: vibrantColors[Math.floor(Math.random() * vibrantColors.length)],
+        },
+      ];
+    };
+
+    try {
+      const docRef = doc(db, 'classroom_data', 'wordCloud');
+      const nextList = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(docRef);
+        const current: WordCloudItem[] = snap.exists() && Array.isArray(snap.data()?.data)
+          ? snap.data().data
+          : this.getWordCloud();
+        const updated = mergeWord(current);
+        tx.set(docRef, { data: sanitizeForFirestore(updated), updatedAt: Date.now() }, { merge: true });
+        return updated;
+      });
+      const jsonStr = JSON.stringify(nextList);
+      lastSavedJson['wordCloud'] = jsonStr;
+      localStorage.setItem(STORAGE_KEYS.WORD_CLOUD, jsonStr);
+      return nextList;
+    } catch (err) {
+      console.warn('submitLiveWord transaction fallback:', err);
+      const updated = mergeWord(this.getWordCloud());
+      this.saveWordCloud(updated);
+      return updated;
+    }
+  },
+
+  // Atomic transaction to cast a vote on the live Poll without losing concurrent votes
+  async voteLivePoll(optionIndex: number): Promise<LivePoll> {
+    const applyVote = (current: LivePoll): LivePoll => {
+      if (optionIndex < 0 || optionIndex >= current.options.length) return current;
+      const options = current.options.map((opt, idx) =>
+        idx === optionIndex ? { ...opt, count: opt.count + 1 } : opt
+      );
+      return {
+        ...current,
+        options,
+        totalVotes: current.totalVotes + 1,
+      };
+    };
+
+    try {
+      const docRef = doc(db, 'classroom_data', 'poll');
+      const nextPoll = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(docRef);
+        const current: LivePoll = snap.exists() && snap.data()?.data
+          ? snap.data().data
+          : this.getPoll();
+        const updated = applyVote(current);
+        tx.set(docRef, { data: sanitizeForFirestore(updated), updatedAt: Date.now() }, { merge: true });
+        return updated;
+      });
+      const jsonStr = JSON.stringify(nextPoll);
+      lastSavedJson['poll'] = jsonStr;
+      localStorage.setItem(STORAGE_KEYS.POLL, jsonStr);
+      return nextPoll;
+    } catch (err) {
+      console.warn('voteLivePoll transaction fallback:', err);
+      const updated = applyVote(this.getPoll());
+      this.savePoll(updated);
+      return updated;
+    }
+  },
+
   getSettings(): LineSettings {
     const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
     if (!raw) {
@@ -433,8 +536,28 @@ export const storageService = {
   },
 
   saveSettings(settings: LineSettings, force = false) {
+    if (force) {
+      loadedFromCloud['settings'] = true;
+    }
     localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
     syncToFirestore('settings', settings, force);
+  },
+
+  async saveSettingsAsync(settings: LineSettings): Promise<{ ok: boolean; error?: string }> {
+    loadedFromCloud['settings'] = true;
+    const sanitized = sanitizeForFirestore(settings);
+    const jsonStr = JSON.stringify(sanitized);
+    lastSavedJson['settings'] = jsonStr;
+    localStorage.setItem(STORAGE_KEYS.SETTINGS, jsonStr);
+    try {
+      const docRef = doc(db, 'classroom_data', 'settings');
+      await setDoc(docRef, { data: sanitized, updatedAt: Date.now() }, { merge: true });
+      return { ok: true };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn('Firestore saveSettingsAsync error:', err);
+      return { ok: false, error: msg };
+    }
   },
 
   getMascot(): MascotType {

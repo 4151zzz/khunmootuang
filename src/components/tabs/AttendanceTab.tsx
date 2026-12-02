@@ -6,12 +6,14 @@ import { sound } from '../../services/soundService';
 interface AttendanceTabProps {
   students: Student[];
   attendance: AttendanceRecord;
+  selectedClass?: string;
   onUpdateAttendance: (attendance: AttendanceRecord) => void;
 }
 
 export const AttendanceTab: React.FC<AttendanceTabProps> = ({
   students,
   attendance,
+  selectedClass,
   onUpdateAttendance,
 }) => {
   const getStudentStatus = (studentId: string): AttendanceStatus => {
@@ -89,7 +91,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `เช็คชื่อ_${attendance.classroom}_${attendance.date}.csv`;
+    link.download = `เช็คชื่อ_${selectedClass || attendance.classroom}_${attendance.date}.csv`;
     link.click();
   };
 
@@ -101,7 +103,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="text-xs font-bold bg-teal-100 text-teal-800 px-2.5 py-0.5 rounded-full">
-              ระบบเช็คชื่อห้อง {attendance.classroom}
+              ระบบเช็คชื่อห้อง {selectedClass || attendance.classroom}
             </span>
             <span className="text-xs text-slate-500 font-medium">
               วันที่: {attendance.date}
