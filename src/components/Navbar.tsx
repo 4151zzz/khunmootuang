@@ -1,6 +1,6 @@
 import React from 'react';
-import { UserRole, MascotType, Classroom } from '../types';
-import { Sparkles, Settings, Smartphone, Monitor, BookOpen, Users, Plus } from 'lucide-react';
+import { UserRole, Classroom, TeacherAccount } from '../types';
+import { Sparkles, Settings, Smartphone, Monitor, BookOpen, Users, Plus, LogOut } from 'lucide-react';
 import { alertService } from '../services/alertService';
 import { sound } from '../services/soundService';
 
@@ -15,6 +15,8 @@ interface NavbarProps {
   onOpenSettings: () => void;
   onOpenLineModal: () => void;
   onAddClassroom?: (newClass: Classroom) => void;
+  loggedInTeacher?: TeacherAccount | null;
+  onLogoutTeacher?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -28,6 +30,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenSettings,
   onOpenLineModal,
   onAddClassroom,
+  loggedInTeacher,
+  onLogoutTeacher,
 }) => {
   const brandTitle = 'คุณหมูทวง V.2';
   const brandEmoji = '🐷';
@@ -98,7 +102,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           
           {/* Teacher Only Controls */}
-          {role === 'teacher' && (
+          {role === 'teacher' && loggedInTeacher && (
             <>
               {/* Classroom Selector + Manage Button */}
               <div className="flex items-center bg-slate-100/90 rounded-xl p-0.5 sm:p-1 border border-slate-200">
@@ -163,7 +167,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Teacher Extra Actions */}
-          {role === 'teacher' && (
+          {role === 'teacher' && loggedInTeacher && (
             <>
               {/* LINE Guide */}
               <button
@@ -192,6 +196,18 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 <Settings className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
+
+              {/* Logged-in Teacher Badge + Logout */}
+              {onLogoutTeacher && (
+                <button
+                  onClick={onLogoutTeacher}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors cursor-pointer"
+                  title={`เข้าสู่ระบบในชื่อ ${loggedInTeacher.name} (คลิกเพื่อออกจากระบบ)`}
+                >
+                  <span className="hidden md:inline max-w-[110px] truncate">{loggedInTeacher.name}</span>
+                  <LogOut className="w-3.5 h-3.5 shrink-0" />
+                </button>
+              )}
             </>
           )}
         </div>

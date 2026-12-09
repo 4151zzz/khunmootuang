@@ -37,9 +37,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     // Clean up liffId in case user pasted full https://liff.line.me/... URL
     const rawLiff = form.liffId?.trim() || '';
     const match = rawLiff.match(/liff\.line\.me\/([0-9]+-[a-zA-Z0-9_-]+)/i);
+    const rawPhpUrl = (form.phpApiBaseUrl || '')
+      .trim()
+      .replace(/\/(upload|line-push|line-webhook|index)\.php$/i, '')
+      .replace(/\/+$/, '');
     const cleanedForm: LineSettings = {
       ...form,
       liffId: match && match[1] ? match[1] : rawLiff,
+      phpApiBaseUrl: rawPhpUrl,
+      googleDriveScriptUrl: form.googleDriveScriptUrl?.trim() || '',
     };
     setForm(cleanedForm);
     onSaveSettings(cleanedForm);
@@ -185,10 +191,43 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </label>
               <input
                 type="text"
+                placeholder="https://your-domain.com/khunmoo-api/line-webhook.php"
                 value={form.webhookUrl}
                 onChange={(e) => setForm({ ...form, webhookUrl: e.target.value })}
                 className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
               />
+            </div>
+
+            <div className="bg-sky-50/80 p-3.5 rounded-2xl border border-sky-200 space-y-1.5">
+              <label className="font-bold text-sky-900 block">
+                🐘 PHP Server URL (เก็บรูปส่งงาน &amp; LINE Proxy):
+              </label>
+              <input
+                type="text"
+                placeholder="https://your-php-domain.com/khunmoo-api (เว้นว่างถ้าไม่ใช้)"
+                value={form.phpApiBaseUrl || ''}
+                onChange={(e) => setForm({ ...form, phpApiBaseUrl: e.target.value })}
+                className="w-full p-2.5 bg-white border border-sky-300 rounded-xl outline-none font-mono text-slate-700 focus:ring-2 focus:ring-sky-400"
+              />
+              <p className="text-[11px] text-sky-700 leading-relaxed">
+                อัปโหลดโฟลเดอร์ <code className="bg-white/80 px-1 rounded">php-backend/</code> ขึ้นโฮสต์ PHP แล้ววางลิงก์โฟลเดอร์ที่นี่ ระบบจะอัปโหลดรูปการบ้านไปเก็บในเซิร์ฟเวอร์ของคุณแทน Base64 และยิง LINE Push ผ่าน PHP ให้อัตโนมัติ
+              </p>
+            </div>
+
+            <div className="bg-emerald-50/80 p-3.5 rounded-2xl border border-emerald-200 space-y-1.5">
+              <label className="font-bold text-emerald-900 block">
+                ☁️ Google Drive Apps Script URL (เก็บรูปส่งงานฟรีบน Google Drive):
+              </label>
+              <input
+                type="text"
+                placeholder="https://script.google.com/macros/s/.../exec (เว้นว่างถ้าไม่ใช้)"
+                value={form.googleDriveScriptUrl || ''}
+                onChange={(e) => setForm({ ...form, googleDriveScriptUrl: e.target.value })}
+                className="w-full p-2.5 bg-white border border-emerald-300 rounded-xl outline-none font-mono text-slate-700 focus:ring-2 focus:ring-emerald-400"
+              />
+              <p className="text-[11px] text-emerald-700 leading-relaxed">
+                หากใส่ลิงก์นี้ ระบบจะบันทึกรูปส่งงานเข้า Google Drive ของคุณครู (โฟลเดอร์ <code className="bg-white/80 px-1 rounded">KhunMooTuang_Uploads</code>) เป็นอันดับแรกเพื่อประหยัดพื้นที่เซิร์ฟเวอร์ (ดูวิธีติดตั้งใน <code className="bg-white/80 px-1 rounded">php-backend/google-drive-apps-script.gs</code>)
+              </p>
             </div>
           </div>
 

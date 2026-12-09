@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { WordCloudItem, LivePoll, LiveRoomConfig, MascotType } from '../../types';
 import {
   Send,
@@ -64,13 +64,29 @@ export const LiveRoomTab: React.FC<LiveRoomTabProps> = ({
   const [pollQuestionDraft, setPollQuestionDraft] = useState(poll.question);
   const [pollOptionsDraft, setPollOptionsDraft] = useState<string[]>(poll.options.map((o) => o.label));
 
+  useEffect(() => {
+    setIsEditingPrompt(false);
+    setIsEditingPoll(false);
+    setNewWordInput('');
+  }, [selectedClass]);
+
+  useEffect(() => {
+    setPromptDraft(liveConfig.wordCloudQuestion);
+  }, [liveConfig.wordCloudQuestion, selectedClass]);
+
+  useEffect(() => {
+    setPollQuestionDraft(poll.question);
+    setPollOptionsDraft(poll.options.map((o) => o.label));
+  }, [poll, selectedClass]);
+
   const mascotEmoji = mascot === 'chicken' ? '🐔' : '🐷';
   const activeMode = liveConfig.activeMode;
 
+  const classQuery = selectedClass ? `&class=${encodeURIComponent(selectedClass)}` : '';
   const liveStudentUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}/?role=student&tab=live`
-      : 'https://khunmootuang.web.app/?role=student&tab=live';
+      ? `${window.location.origin}/?role=student&tab=live${classQuery}`
+      : `https://khunmootuang.web.app/?role=student&tab=live${classQuery}`;
 
   const handleCopyLink = async () => {
     try {

@@ -32,6 +32,8 @@ interface LineSimulatorModalProps {
   onTestStudentSubmit?: (assignment: Assignment) => void;
   initialStudentId?: string;
   selectedClass?: string;
+  lineGroupId?: string;
+  onSaveLineGroupId?: (className: string, groupId: string) => void;
 }
 
 export const LineSimulatorModal: React.FC<LineSimulatorModalProps> = ({
@@ -47,6 +49,8 @@ export const LineSimulatorModal: React.FC<LineSimulatorModalProps> = ({
   onTestStudentSubmit,
   initialStudentId,
   selectedClass,
+  lineGroupId,
+  onSaveLineGroupId,
 }) => {
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>(
     assignment?.id ||
@@ -62,17 +66,28 @@ export const LineSimulatorModal: React.FC<LineSimulatorModalProps> = ({
     initialStudentId || students[0]?.id || ''
   );
   const [showPendingInCard, setShowPendingInCard] = useState<boolean>(true);
+  const [mentionAll, setMentionAll] = useState<boolean>(true);
+  const [customGroupId, setCustomGroupId] = useState<string>(lineGroupId || '');
+  const [savedGroupNotice, setSavedGroupNotice] = useState<boolean>(false);
+
+  useEffect(() => {
+    setCustomGroupId(lineGroupId || '');
+  }, [lineGroupId, selectedClass]);
   const [pushStatus, setPushStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [mobileTab, setMobileTab] = useState<'control' | 'preview'>('control');
   const [copiedText, setCopiedText] = useState(false);
 
-  // Update selected assignment or student if parent prop changes
+  // Update selected assignment or student if parent prop / classroom changes
   useEffect(() => {
     if (assignment?.id) {
       setSelectedAssignmentId(assignment.id);
+    } else if (assignments.length === 0) {
+      setSelectedAssignmentId('');
+    } else if (!assignments.some((a) => a.id === selectedAssignmentId)) {
+      setSelectedAssignmentId(assignments[0].id);
     }
-  }, [assignment?.id]);
+  }, [assignment?.id, assignments, selectedClass, selectedAssignmentId]);
 
   useEffect(() => {
     if (initialStudentId) {
@@ -105,14 +120,16 @@ export const LineSimulatorModal: React.FC<LineSimulatorModalProps> = ({
     );
   }, [assignments, selectedAssignmentId, assignment, selectedClass]);
 
-  // Students belonging to this assignment classroom
+  // Students belonging strictly to this classroom / assignment
   const classroomStudents = useMemo(() => {
-    if (activeAssignment.classroom) {
-      const matched = students.filter((s) => s.classroom === activeAssignment.classroom);
-      if (matched.length > 0) return matched.sort((a, b) => a.studentNumber - b.studentNumber);
+    const targetClass = selectedClass || activeAssignment.classroom;
+    if (targetClass) {
+      return students
+        .filter((s) => !s.classroom || s.classroom === targetClass)
+        .sort((a, b) => a.studentNumber - b.studentNumber);
     }
     return [...students].sort((a, b) => a.studentNumber - b.studentNumber);
-  }, [students, activeAssignment.classroom]);
+  }, [students, activeAssignment.classroom, selectedClass]);
 
   // Ensure selectedStudentId is valid within classroomStudents
   useEffect(() => {
@@ -325,11 +342,17 @@ export const LineSimulatorModal: React.FC<LineSimulatorModalProps> = ({
 
     const altText = `🐷 คุณหมูทวงการบ้าน: ${activeAssignment.title} (ค้างส่ง ${pendingStudents.length} คน)`;
 
+    const effectiveGroupId = targetType !== 'single' ? (customGroupId.trim() || lineGroupId) : undefined;
+    if (effectiveGroupId && onSaveLineGroupId && effectiveGroupId !== lineGroupId) {
+      onSaveLineGroupId(activeAssignment.classroom || selectedClass || '', effectiveGroupId);
+    }
     const result = await lineService.sendPushNotification(
       targetList,
       flexPayload,
       token,
-      altText
+      altText,
+      effectiveGroupId,
+      mentionAll
     );
 
     setLoading(false);
@@ -685,6 +708,54 @@ export const LineSimulatorModal: React.FC<LineSimulatorModalProps> = ({
                 />
                 <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#06C755]"></div>
               </label>
+            </div>
+
+            {/* Toggle: @All Mention in Group */}
+            <div className="p-3 bg-amber-50/70 rounded-2xl border border-amber-200 space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="pr-2">
+                  <div className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                    <span>📢 แท็กทุกคนในกลุ่ม (@All)</span>
+                  </div>
+                  <div className="text-[11px] text-amber-800/80 mt-0.5">
+                    ส่งข้อความ <code className="bg-white/80 px-1 rounded">@All</code> แจ้งเตือนทุกคนพร้อมการ์ด (ทำงานเมื่อยิง Push API เข้า Group ID)
+                  </div>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={mentionAll}
+                    onChange={(e) => setMentionAll(e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+                </label>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={customGroupId}
+                  onChange={(e) => setCustomGroupId(e.target.value)}
+                  placeholder="LINE Group ID (เช่น Cxxxx... สำหรับยิงเข้ากลุ่ม + @All)"
+                  className="flex-1 px-3 py-1.5 bg-white border border-amber-200 rounded-xl text-[11px] font-mono text-slate-700 outline-none focus:ring-2 focus:ring-amber-400"
+                />
+                {onSaveLineGroupId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetRoom = activeAssignment.classroom || selectedClass || '';
+                      if (!targetRoom) return;
+                      sound.playCoin();
+                      onSaveLineGroupId(targetRoom, customGroupId.trim());
+                      setSavedGroupNotice(true);
+                      setTimeout(() => setSavedGroupNotice(false), 2000);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-[11px] shrink-0 transition-all active:scale-95 cursor-pointer"
+                  >
+                    {savedGroupNotice ? '✓ บันทึกแล้ว' : 'บันทึก'}
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Pending Students List Preview Box */}

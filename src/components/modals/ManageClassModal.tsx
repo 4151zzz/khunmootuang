@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Classroom, Student } from '../../types';
 import {
   X,
@@ -11,10 +11,12 @@ import {
   FileSpreadsheet,
   AlertCircle,
   Sparkles,
-  Shuffle
+  Shuffle,
+  Download
 } from 'lucide-react';
 import { sound } from '../../services/soundService';
 import { alertService } from '../../services/alertService';
+import { downloadCsv } from '../../services/csvExportService';
 
 interface ManageClassModalProps {
   isOpen: boolean;
@@ -39,6 +41,10 @@ export const ManageClassModal: React.FC<ManageClassModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'classrooms' | 'students'>('students');
   const [currentFilterClass, setCurrentFilterClass] = useState<string>(selectedClass);
+
+  useEffect(() => {
+    setCurrentFilterClass(selectedClass);
+  }, [selectedClass]);
 
   // New Classroom Form state
   const [showAddClass, setShowAddClass] = useState(false);
@@ -65,6 +71,34 @@ export const ManageClassModal: React.FC<ManageClassModalProps> = ({
   if (!isOpen) return null;
 
   const currentClassStudents = students.filter((s) => s.classroom === currentFilterClass);
+
+  const handleExportStudentsCSV = () => {
+    sound.playCoin();
+    const sorted = [...currentClassStudents].sort((a, b) => a.studentNumber - b.studentNumber);
+    const headers = [
+      'ห้อง',
+      'เลขที่',
+      'ชื่อ-นามสกุล',
+      'ชื่อเล่น',
+      'แถวที่นั่ง',
+      'โต๊ะที่นั่ง',
+      'EXP สะสม',
+      'เลเวล',
+      'การเชื่อมต่อ LINE'
+    ];
+    const rows = sorted.map((s) => [
+      s.classroom || currentFilterClass,
+      s.studentNumber,
+      s.name,
+      s.nickname,
+      s.seatRow,
+      s.seatCol,
+      s.exp,
+      s.level,
+      s.lineUserId ? 'เชื่อมแล้ว' : 'ยังไม่เชื่อม'
+    ]);
+    downloadCsv(`รายชื่อนักเรียน_${currentFilterClass}.csv`, headers, rows);
+  };
 
   // Classrooms Handlers
   const handleAddClassroom = (e: React.FormEvent) => {
@@ -407,6 +441,16 @@ export const ManageClassModal: React.FC<ManageClassModalProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    onClick={handleExportStudentsCSV}
+                    disabled={currentClassStudents.length === 0}
+                    className="flex-1 sm:flex-initial px-3 py-2 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-700 font-bold rounded-xl border border-emerald-200 flex items-center justify-center gap-1.5 transition-colors text-xs"
+                    title="ดาวน์โหลดรายชื่อนักเรียนในห้องนี้เป็นไฟล์ CSV"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export รายชื่อ (.csv)</span>
+                  </button>
+
                   <button
                     onClick={() => setShowBatchModal(true)}
                     className="flex-1 sm:flex-initial px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold rounded-xl border border-indigo-200 flex items-center justify-center gap-1.5 transition-colors text-xs"

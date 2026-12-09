@@ -1,21 +1,27 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Student } from '../../types';
 import { Plus, Award, Heart, HelpCircle, Check, Zap } from 'lucide-react';
 import { sound } from '../../services/soundService';
 
 interface SeatingGridTabProps {
   students: Student[];
+  selectedClass?: string;
   onAwardPoints: (studentId: string, points: number, reason: string) => void;
   mascot: 'pig' | 'chicken';
 }
 
 export const SeatingGridTab: React.FC<SeatingGridTabProps> = ({
   students,
+  selectedClass,
   onAwardPoints,
   mascot,
 }) => {
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [floatingNotification, setFloatingNotification] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedStudent(null);
+  }, [selectedClass]);
 
   const rows = [1, 2, 3];
   const cols = [1, 2, 3, 4];
@@ -38,10 +44,15 @@ export const SeatingGridTab: React.FC<SeatingGridTabProps> = ({
       {/* Header */}
       <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-center gap-2 mb-1 flex-wrap">
             <span className="text-xs font-bold bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full">
               ระบบแจกคะแนนพิเศษ & ผังห้องเรียน
             </span>
+            {selectedClass && (
+              <span className="text-xs font-bold bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-full">
+                ห้อง {selectedClass}
+              </span>
+            )}
           </div>
           <h2 className="text-xl sm:text-2xl font-black text-slate-800 m-0">
             ผังที่นั่งประจำชั้นเรียน & แจกคะแนนเชิงบวก 🪑

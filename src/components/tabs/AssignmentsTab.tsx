@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { sound } from '../../services/soundService';
 import { alertService } from '../../services/alertService';
+import { downloadCsv } from '../../services/csvExportService';
 
 interface AssignmentsTabProps {
   assignments: Assignment[];
@@ -71,12 +72,19 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     index: number;
   } | null>(null);
 
-  // Sync selectedAssignmentId when classroom changes
+  // Sync selectedAssignmentId and filters when classroom changes
   useEffect(() => {
-    if (displayAssignments.length > 0 && !displayAssignments.some((a) => a.id === selectedAssignmentId)) {
+    if (displayAssignments.length === 0) {
+      if (selectedAssignmentId !== '') setSelectedAssignmentId('');
+    } else if (!displayAssignments.some((a) => a.id === selectedAssignmentId)) {
       setSelectedAssignmentId(displayAssignments[0].id);
     }
   }, [selectedClass, displayAssignments, selectedAssignmentId]);
+
+  useEffect(() => {
+    setFilterStatus('all');
+    setPreviewFilesModal(null);
+  }, [selectedClass]);
 
   // New assignment form state
   const [newTitle, setNewTitle] = useState('');
@@ -209,8 +217,10 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   };
 
   const exportGradebookCSV = () => {
+    if (!currentAssignment) return;
     sound.playCoin();
     const headers = [
+      'ห้อง',
       'เลขที่',
       'ชื่อ-นามสกุล',
       'ชื่อเล่น',
@@ -224,6 +234,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
       const filesCount =
         submission.fileUrls?.length || (submission.fileUrl ? 1 : 0);
       return [
+        student.classroom || selectedClass,
         student.studentNumber,
         student.name,
         student.nickname,
@@ -235,17 +246,80 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         filesCount,
         submission.score ?? '-',
         submission.maxScore,
-        `"${submission.teacherComment || ''}"`
+        submission.teacherComment || ''
       ];
     });
 
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `คะแนน_${currentAssignment?.title.slice(0, 20)}_${selectedClass}.csv`;
-    link.click();
+    downloadCsv(
+      `คะแนน_${currentAssignment.title.slice(0, 20)}_${selectedClass}.csv`,
+      headers,
+      rows
+    );
+  };
+
+  const exportAllScoresCSV = () => {
+    sound.playCoin();
+    const sortedAsgs = [...displayAssignments];
+    const headers = [
+      'ห้อง',
+      'เลขที่',
+      'ชื่อ-นามสกุล',
+      'ชื่อเล่น',
+      ...sortedAsgs.map((a) => `${a.title} (${a.maxScore})`),
+      'คะแนนรวม',
+      'คะแนนเต็มรวม',
+      'ร้อยละ (%)',
+      'ส่งแล้ว (ชิ้น)',
+      'EXP สะสม',
+      'เลเวล'
+    ];
+
+    const totalMaxScore = sortedAsgs.reduce((acc, a) => acc + (a.maxScore || 0), 0);
+
+    const rows = classroomStudents.map((std) => {
+      let earnedSum = 0;
+      let submittedTotal = 0;
+
+      const asgScores = sortedAsgs.map((asg) => {
+        const sub = submissions.find((s) => {
+          if (s.assignmentId !== asg.id) return false;
+          if (s.studentId === std.id) return true;
+          const subStudent = students.find((st) => st.id === s.studentId);
+          return Boolean(
+            subStudent &&
+              subStudent.classroom === std.classroom &&
+              (subStudent.studentNumber === std.studentNumber ||
+                subStudent.name.trim() === std.name.trim())
+          );
+        });
+        if (sub && sub.status !== 'pending') {
+          submittedTotal++;
+        }
+        if (sub && typeof sub.score === 'number') {
+          earnedSum += sub.score;
+          return sub.score;
+        }
+        return sub && sub.status !== 'pending' ? 'รอตรวจ' : '-';
+      });
+
+      const pct = totalMaxScore > 0 ? ((earnedSum / totalMaxScore) * 100).toFixed(1) : '0.0';
+
+      return [
+        std.classroom || selectedClass,
+        std.studentNumber,
+        std.name,
+        std.nickname,
+        ...asgScores,
+        earnedSum,
+        totalMaxScore,
+        pct,
+        submittedTotal,
+        std.exp,
+        std.level
+      ];
+    });
+
+    downloadCsv(`สรุปคะแนนรวม_${selectedClass}.csv`, headers, rows);
   };
 
   const mascotEmoji = mascot === 'chicken' ? '🐔' : '🐷';
@@ -287,10 +361,22 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
 
           <button
             onClick={exportGradebookCSV}
-            className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-2xl text-[11px] sm:text-xs font-bold border border-emerald-200 transition-colors cursor-pointer"
+            disabled={!currentAssignment}
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-800 rounded-2xl text-[11px] sm:text-xs font-bold border border-emerald-200 transition-colors cursor-pointer"
+            title="ส่งออกคะแนนของงานนี้เป็นไฟล์ CSV"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Export Sheets</span>
+            <span>Export งานนี้ (.csv)</span>
+          </button>
+
+          <button
+            onClick={exportAllScoresCSV}
+            disabled={classroomStudents.length === 0}
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 bg-teal-50 hover:bg-teal-100 disabled:opacity-50 text-teal-800 rounded-2xl text-[11px] sm:text-xs font-bold border border-teal-200 transition-colors cursor-pointer"
+            title="ส่งออกสรุปคะแนนทุกงานและรายชื่อนักเรียนในห้องนี้เป็นไฟล์ CSV"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-teal-600" />
+            <span>Export รวมคะแนน (.csv)</span>
           </button>
 
           <button

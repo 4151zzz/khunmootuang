@@ -21,6 +21,7 @@ import {
 import { sound } from '../services/soundService';
 import { LineUserProfile } from '../services/liffService';
 import { alertService } from '../services/alertService';
+import { storageService } from '../services/storageService';
 import { StudentLiveRoom } from './student/StudentLiveRoom';
 import { StudentExamView } from './student/StudentExamView';
 
@@ -47,6 +48,8 @@ interface StudentPortalProps {
   onAwardExamExp?: (studentId: string, exp: number) => void;
   mascot: MascotType;
   mascotImageUrl?: string;
+  phpApiBaseUrl?: string;
+  googleDriveScriptUrl?: string;
   lineProfile?: LineUserProfile | null;
   onRebind?: () => void;
 }
@@ -121,6 +124,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   onUpdateExamLog,
   onAwardExamExp,
   mascotImageUrl,
+  phpApiBaseUrl,
+  googleDriveScriptUrl,
   lineProfile,
   onRebind,
 }) => {
@@ -155,11 +160,10 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   const mascotName = 'คุณหมูทวง';
   const mascotAvatar = mascotImageUrl?.trim() || '/khunmoo-mascot.png';
 
-  // Filter assignments for student's classroom (or show all if none match)
-  const studentAssignments = assignments.filter(
-    (a) => !a.classroom || a.classroom === currentStudent.classroom
+  // Filter assignments for student's classroom (safe when currentStudent is undefined)
+  const displayAssignments = assignments.filter(
+    (a) => !a.classroom || !currentStudent?.classroom || a.classroom === currentStudent.classroom
   );
-  const displayAssignments = studentAssignments.length > 0 ? studentAssignments : assignments;
 
   const handleOpenUploadArea = (asgId: string, existingSub?: Submission) => {
     sound.playTick();
@@ -186,8 +190,18 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     try {
       const processed: { url: string; name: string }[] = [];
       for (const file of files) {
-        const compressedUrl = await compressImageFile(file);
-        processed.push({ url: compressedUrl, name: file.name });
+        const driveUrl = await storageService.uploadFileToGoogleDrive(file, googleDriveScriptUrl);
+        if (driveUrl) {
+          processed.push({ url: driveUrl, name: file.name });
+          continue;
+        }
+        const phpUrl = await storageService.uploadFileToPhp(file, phpApiBaseUrl);
+        if (phpUrl) {
+          processed.push({ url: phpUrl, name: file.name });
+        } else {
+          const compressedUrl = await compressImageFile(file);
+          processed.push({ url: compressedUrl, name: file.name });
+        }
       }
       setStagedFiles((prev) => [...prev, ...processed]);
       sound.playCoin();

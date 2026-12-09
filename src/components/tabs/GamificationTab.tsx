@@ -1,10 +1,12 @@
 import React from 'react';
 import { Student, MascotType, OwnedPet } from '../../types';
-import { Sparkles, Trophy, Flame, Plus, Gift, Shield } from 'lucide-react';
+import { Sparkles, Trophy, Flame, Plus, Gift, Shield, FileSpreadsheet } from 'lucide-react';
 import { sound } from '../../services/soundService';
+import { downloadCsv } from '../../services/csvExportService';
 
 interface GamificationTabProps {
   students: Student[];
+  selectedClass?: string;
   onOpenHatchModal: (student: Student) => void;
   onGiftEgg: (studentId: string) => void;
   mascot: MascotType;
@@ -12,6 +14,7 @@ interface GamificationTabProps {
 
 export const GamificationTab: React.FC<GamificationTabProps> = ({
   students,
+  selectedClass,
   onOpenHatchModal,
   onGiftEgg,
   mascot,
@@ -28,6 +31,35 @@ export const GamificationTab: React.FC<GamificationTabProps> = ({
 
   const mascotEmoji = mascot === 'chicken' ? '🐔' : '🐷';
 
+  const exportExpScoresCSV = () => {
+    sound.playCoin();
+    const headers = [
+      'อันดับ',
+      'ห้อง',
+      'เลขที่',
+      'ชื่อ-นามสกุล',
+      'ชื่อเล่น',
+      'EXP สะสม',
+      'เลเวล',
+      'ต่อเนื่อง (วัน)',
+      'สัตว์เลี้ยง (ตัว)',
+      'ไข่รอฟัก (ฟอง)'
+    ];
+    const rows = sortedStudents.map((s, idx) => [
+      idx + 1,
+      s.classroom || selectedClass || '-',
+      s.studentNumber,
+      s.name,
+      s.nickname,
+      s.exp,
+      s.level,
+      s.streakDays,
+      s.pets.length,
+      s.unopenedEggs
+    ]);
+    downloadCsv(`คะแนนEXP_${selectedClass || 'ห้องเรียน'}.csv`, headers, rows);
+  };
+
   return (
     <div className="space-y-6">
       
@@ -38,7 +70,7 @@ export const GamificationTab: React.FC<GamificationTabProps> = ({
         <div className="relative z-10">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black shadow-sm mb-2">
             <Trophy className="w-3.5 h-3.5" />
-            ระบบ Gamification ประจำห้องเรียน
+            ระบบ Gamification {selectedClass ? `ห้อง ${selectedClass}` : 'ประจำห้องเรียน'}
           </div>
           <h2 className="text-2xl sm:text-3xl font-black text-white m-0">
             กระดานอันดับ EXP & ฟาร์มสัตว์เลี้ยง 🐣✨
@@ -63,10 +95,25 @@ export const GamificationTab: React.FC<GamificationTabProps> = ({
             </div>
             <div className="text-[11px] text-indigo-200">ไข่ที่รอการฟัก 🥚</div>
           </div>
+          <button
+            type="button"
+            onClick={exportExpScoresCSV}
+            disabled={sortedStudents.length === 0}
+            className="ml-1 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-40 border border-white/25 text-white text-xs font-bold flex items-center gap-1.5 transition-colors shrink-0"
+            title="ส่งออกคะแนน EXP และรายชื่อนักเรียนเป็นไฟล์ CSV"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-emerald-300" />
+            <span>Export EXP (.csv)</span>
+          </button>
         </div>
       </div>
 
       {/* Student Gamification Cards */}
+      {sortedStudents.length === 0 ? (
+        <div className="bg-white rounded-3xl p-10 text-center border border-slate-200 text-slate-400 text-xs">
+          ยังไม่มีรายชื่อนักเรียนในห้อง {selectedClass || 'นี้'} — สามารถเพิ่มนักเรียนได้ที่ปุ่ม &ldquo;จัดการห้อง/เด็ก&rdquo; ด้านบน
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {sortedStudents.map((student, index) => {
           const rankInfo = getRankBadge(index + 1);
@@ -194,6 +241,7 @@ export const GamificationTab: React.FC<GamificationTabProps> = ({
           );
         })}
       </div>
+      )}
 
     </div>
   );

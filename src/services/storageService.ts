@@ -1,4 +1,4 @@
-import { Student, Assignment, Submission, AttendanceRecord, ExamSession, ExamLog, WordCloudItem, LivePoll, LiveRoomConfig, LineSettings, MascotType, Classroom } from '../types';
+import { Student, Assignment, Submission, AttendanceRecord, ExamSession, ExamLog, WordCloudItem, LivePoll, LiveRoomConfig, ClassroomLiveRoomData, LineSettings, MascotType, Classroom } from '../types';
 import { INITIAL_ATTENDANCE, INITIAL_EXAM, INITIAL_WORD_CLOUD, INITIAL_POLL, INITIAL_LIVE_CONFIG } from '../mockData';
 import { db } from '../firebase';
 import { doc, getDoc, setDoc, onSnapshot, runTransaction, Unsubscribe } from 'firebase/firestore';
@@ -14,6 +14,7 @@ const STORAGE_KEYS = {
   WORD_CLOUD: 'khunmoo_wordcloud',
   POLL: 'khunmoo_poll',
   LIVE_CONFIG: 'khunmoo_live_config',
+  LIVE_ROOMS_BY_CLASS: 'khunmoo_live_rooms_by_class',
   SETTINGS: 'khunmoo_settings',
   MASCOT: 'khunmoo_mascot_theme',
 };
@@ -55,6 +56,9 @@ export const defaultSettings: LineSettings = {
   liffId: '',
   webhookUrl: '',
   geminiApiKey: '',
+  phpApiBaseUrl: '',
+  googleDriveScriptUrl:
+    'https://script.google.com/macros/s/AKfycbw_1d7n2ffXr_XSz0E388UDJOQp4WNvaZEmJ7XNpjcuvyAnDv7ijBl220Dm1b5EBZ3tcg/exec',
 };
 
 // Clean undefined values for Firestore
@@ -98,6 +102,7 @@ export interface RealtimeSyncCallbacks {
   onWordCloudChange?: (items: WordCloudItem[]) => void;
   onPollChange?: (poll: LivePoll) => void;
   onLiveConfigChange?: (config: LiveRoomConfig) => void;
+  onLiveRoomsByClassChange?: (rooms: Record<string, ClassroomLiveRoomData>) => void;
   onSettingsChange?: (settings: LineSettings) => void;
 }
 
@@ -162,10 +167,11 @@ export const storageService = {
     bindDoc('submissions', STORAGE_KEYS.SUBMISSIONS, INITIAL_SUBMISSIONS_SAFE, callbacks.onSubmissionsChange);
     bindDoc('attendance', STORAGE_KEYS.ATTENDANCE, INITIAL_ATTENDANCE, callbacks.onAttendanceChange);
     bindDoc('exam', STORAGE_KEYS.EXAM, INITIAL_EXAM, callbacks.onExamChange);
-    bindDoc('exams', STORAGE_KEYS.EXAMS, [INITIAL_EXAM], callbacks.onExamsChange);
+    bindDoc('exams', STORAGE_KEYS.EXAMS, [], callbacks.onExamsChange);
     bindDoc('wordCloud', STORAGE_KEYS.WORD_CLOUD, INITIAL_WORD_CLOUD, callbacks.onWordCloudChange);
     bindDoc('poll', STORAGE_KEYS.POLL, INITIAL_POLL, callbacks.onPollChange);
     bindDoc('liveConfig', STORAGE_KEYS.LIVE_CONFIG, INITIAL_LIVE_CONFIG, callbacks.onLiveConfigChange);
+    bindDoc('liveRoomsByClass', STORAGE_KEYS.LIVE_ROOMS_BY_CLASS, {}, callbacks.onLiveRoomsByClassChange);
     bindDoc('settings', STORAGE_KEYS.SETTINGS, defaultSettings, callbacks.onSettingsChange);
 
     return () => {
@@ -395,13 +401,13 @@ export const storageService = {
   getExams(): ExamSession[] {
     const raw = localStorage.getItem(STORAGE_KEYS.EXAMS);
     if (!raw) {
-      return [INITIAL_EXAM];
+      return [];
     }
     try {
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [INITIAL_EXAM];
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
-      return [INITIAL_EXAM];
+      return [];
     }
   },
 
@@ -501,6 +507,148 @@ export const storageService = {
   saveLiveConfig(config: LiveRoomConfig) {
     localStorage.setItem(STORAGE_KEYS.LIVE_CONFIG, JSON.stringify(config));
     syncToFirestore('liveConfig', config);
+  },
+
+  createDefaultLiveRoomData(): ClassroomLiveRoomData {
+    return {
+      wordCloud: [],
+      poll: {
+        question: INITIAL_POLL.question,
+        options: INITIAL_POLL.options.map((o) => ({ ...o, count: 0 })),
+        totalVotes: 0,
+      },
+      liveConfig: { ...INITIAL_LIVE_CONFIG },
+    };
+  },
+
+  getLiveRoomsByClass(): Record<string, ClassroomLiveRoomData> {
+    const raw = localStorage.getItem(STORAGE_KEYS.LIVE_ROOMS_BY_CLASS);
+    if (!raw) {
+      return {};
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  },
+
+  saveLiveRoomsByClass(rooms: Record<string, ClassroomLiveRoomData>, force = false) {
+    if (force) {
+      loadedFromCloud['liveRoomsByClass'] = true;
+    }
+    localStorage.setItem(STORAGE_KEYS.LIVE_ROOMS_BY_CLASS, JSON.stringify(rooms));
+    syncToFirestore('liveRoomsByClass', rooms, force);
+  },
+
+  async submitClassLiveWord(
+    classroomName: string,
+    rawWord: string,
+    seedRoom?: ClassroomLiveRoomData
+  ): Promise<Record<string, ClassroomLiveRoomData>> {
+    const cleanWord = rawWord.trim();
+    const roomKey = classroomName.trim() || 'ทั่วไป';
+    if (!cleanWord) return this.getLiveRoomsByClass();
+
+    const vibrantColors = ['#f43f5e', '#0ea5e9', '#ec4899', '#10b981', '#8b5cf6', '#f59e0b', '#06b6d4', '#84cc16'];
+    const mergeIntoRooms = (rooms: Record<string, ClassroomLiveRoomData>): Record<string, ClassroomLiveRoomData> => {
+      const base = rooms[roomKey] || seedRoom || this.createDefaultLiveRoomData();
+      const idx = base.wordCloud.findIndex((w) => w.word.toLowerCase() === cleanWord.toLowerCase());
+      const nextWords =
+        idx >= 0
+          ? base.wordCloud.map((w, i) => (i === idx ? { ...w, count: w.count + 1 } : w))
+          : [
+              ...base.wordCloud,
+              {
+                id: `word-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                word: cleanWord,
+                count: 1,
+                color: vibrantColors[Math.floor(Math.random() * vibrantColors.length)],
+              },
+            ];
+      return {
+        ...rooms,
+        [roomKey]: {
+          ...base,
+          wordCloud: nextWords,
+        },
+      };
+    };
+
+    try {
+      const docRef = doc(db, 'classroom_data', 'liveRoomsByClass');
+      const nextRooms = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(docRef);
+        const current =
+          snap.exists() && snap.data()?.data && typeof snap.data()?.data === 'object'
+            ? (snap.data().data as Record<string, ClassroomLiveRoomData>)
+            : this.getLiveRoomsByClass();
+        const updated = mergeIntoRooms(current);
+        tx.set(docRef, { data: sanitizeForFirestore(updated), updatedAt: Date.now() }, { merge: true });
+        return updated;
+      });
+      const jsonStr = JSON.stringify(nextRooms);
+      lastSavedJson['liveRoomsByClass'] = jsonStr;
+      loadedFromCloud['liveRoomsByClass'] = true;
+      localStorage.setItem(STORAGE_KEYS.LIVE_ROOMS_BY_CLASS, jsonStr);
+      return nextRooms;
+    } catch (err) {
+      console.warn('submitClassLiveWord transaction fallback:', err);
+      const updated = mergeIntoRooms(this.getLiveRoomsByClass());
+      this.saveLiveRoomsByClass(updated, true);
+      return updated;
+    }
+  },
+
+  async voteClassLivePoll(
+    classroomName: string,
+    optionIndex: number,
+    seedRoom?: ClassroomLiveRoomData
+  ): Promise<Record<string, ClassroomLiveRoomData>> {
+    const roomKey = classroomName.trim() || 'ทั่วไป';
+    const applyVoteToRooms = (rooms: Record<string, ClassroomLiveRoomData>): Record<string, ClassroomLiveRoomData> => {
+      const base = rooms[roomKey] || seedRoom || this.createDefaultLiveRoomData();
+      if (optionIndex < 0 || optionIndex >= base.poll.options.length) return rooms;
+      const options = base.poll.options.map((opt, idx) =>
+        idx === optionIndex ? { ...opt, count: opt.count + 1 } : opt
+      );
+      return {
+        ...rooms,
+        [roomKey]: {
+          ...base,
+          poll: {
+            ...base.poll,
+            options,
+            totalVotes: base.poll.totalVotes + 1,
+          },
+        },
+      };
+    };
+
+    try {
+      const docRef = doc(db, 'classroom_data', 'liveRoomsByClass');
+      const nextRooms = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(docRef);
+        const current =
+          snap.exists() && snap.data()?.data && typeof snap.data()?.data === 'object'
+            ? (snap.data().data as Record<string, ClassroomLiveRoomData>)
+            : this.getLiveRoomsByClass();
+        const updated = applyVoteToRooms(current);
+        tx.set(docRef, { data: sanitizeForFirestore(updated), updatedAt: Date.now() }, { merge: true });
+        return updated;
+      });
+      const jsonStr = JSON.stringify(nextRooms);
+      lastSavedJson['liveRoomsByClass'] = jsonStr;
+      loadedFromCloud['liveRoomsByClass'] = true;
+      localStorage.setItem(STORAGE_KEYS.LIVE_ROOMS_BY_CLASS, jsonStr);
+      return nextRooms;
+    } catch (err) {
+      console.warn('voteClassLivePoll transaction fallback:', err);
+      const updated = applyVoteToRooms(this.getLiveRoomsByClass());
+      this.saveLiveRoomsByClass(updated, true);
+      return updated;
+    }
   },
 
   // Atomic transaction to submit a word to the live WordCloud without overwriting concurrent submissions
@@ -628,6 +776,90 @@ export const storageService = {
 
   saveMascot(_mascot: MascotType) {
     localStorage.setItem(STORAGE_KEYS.MASCOT, 'pig');
+  },
+
+  async uploadFileToPhp(file: File, phpApiBaseUrl?: string): Promise<string | null> {
+    const base = phpApiBaseUrl
+      ?.trim()
+      .replace(/\/(upload|line-push|line-webhook|index)\.php$/i, '')
+      .replace(/\/+$/, '');
+    if (!base) return null;
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch(`${base}/upload.php`, {
+        method: 'POST',
+        body: formData,
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data?.success && typeof data.url === 'string' && data.url) {
+        return data.url;
+      }
+      return null;
+    } catch (err) {
+      console.warn('PHP upload failed, falling back to local compression:', err);
+      return null;
+    }
+  },
+
+  async deleteFilesFromPhp(urls: string[], phpApiBaseUrl?: string): Promise<void> {
+    const base = phpApiBaseUrl
+      ?.trim()
+      .replace(/\/(upload|line-push|line-webhook|delete|index)\.php$/i, '')
+      .replace(/\/+$/, '');
+    if (!base || urls.length === 0) return;
+
+    const phpUrls = urls.filter((u) => typeof u === 'string' && u.includes('/uploads/'));
+    if (phpUrls.length === 0) return;
+
+    try {
+      await fetch(`${base}/delete.php`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ urls: phpUrls }),
+      });
+    } catch (err) {
+      console.warn('PHP deleteFilesFromPhp warning:', err);
+    }
+  },
+
+  async uploadFileToGoogleDrive(file: File, scriptUrl?: string): Promise<string | null> {
+    const cleanUrl = scriptUrl?.trim();
+    if (!cleanUrl) return null;
+
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = reader.result as string;
+          const commaIdx = result.indexOf(',');
+          resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+        };
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+
+      const res = await fetch(cleanUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          base64,
+          mimeType: file.type || 'image/jpeg',
+          filename: file.name || `homework_${Date.now()}.jpg`,
+        }),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data?.success && typeof data.url === 'string' && data.url) {
+        return data.url;
+      }
+      return null;
+    } catch (err) {
+      console.warn('Google Drive upload failed, falling back:', err);
+      return null;
+    }
   },
 
   resetAll() {

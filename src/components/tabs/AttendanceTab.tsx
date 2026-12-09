@@ -2,6 +2,7 @@ import React from 'react';
 import { Student, AttendanceRecord, AttendanceStatus } from '../../types';
 import { Check, Clock, AlertTriangle, XCircle, FileSpreadsheet, CheckCheck, QrCode } from 'lucide-react';
 import { sound } from '../../services/soundService';
+import { downloadCsv } from '../../services/csvExportService';
 
 interface AttendanceTabProps {
   students: Student[];
@@ -16,8 +17,11 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
   selectedClass,
   onUpdateAttendance,
 }) => {
+  const studentIdSet = new Set(students.map((s) => s.id));
+  const classRecords = attendance.records.filter((r) => studentIdSet.has(r.studentId));
+
   const getStudentStatus = (studentId: string): AttendanceStatus => {
-    const record = attendance.records.find((r) => r.studentId === studentId);
+    const record = classRecords.find((r) => r.studentId === studentId);
     return record?.status || 'present';
   };
 
@@ -46,7 +50,8 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
 
   const handleAllPresent = () => {
     sound.playCoin();
-    const newRecords = students.map((s) => ({
+    const otherRecords = attendance.records.filter((r) => !studentIdSet.has(r.studentId));
+    const currentClassRecords = students.map((s) => ({
       studentId: s.id,
       status: 'present' as AttendanceStatus,
       checkInTime: '08:15'
@@ -54,22 +59,24 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
 
     onUpdateAttendance({
       ...attendance,
-      records: newRecords
+      records: [...otherRecords, ...currentClassRecords]
     });
   };
 
   const counts = {
-    present: attendance.records.filter((r) => r.status === 'present').length,
-    late: attendance.records.filter((r) => r.status === 'late').length,
-    leave: attendance.records.filter((r) => r.status === 'leave').length,
-    absent: attendance.records.filter((r) => r.status === 'absent').length,
+    present: students.filter((s) => getStudentStatus(s.id) === 'present').length,
+    late: students.filter((s) => getStudentStatus(s.id) === 'late').length,
+    leave: students.filter((s) => getStudentStatus(s.id) === 'leave').length,
+    absent: students.filter((s) => getStudentStatus(s.id) === 'absent').length,
   };
 
   const exportAttendanceCSV = () => {
     sound.playCoin();
-    const headers = ['เลขที่', 'ชื่อ-นามสกุล', 'ชื่อเล่น', 'สถานะการเข้าเรียน', 'เวลาเช็คชื่อ', 'วันที่'];
-    const rows = students.map((std) => {
-      const rec = attendance.records.find((r) => r.studentId === std.id);
+    const roomName = selectedClass || attendance.classroom;
+    const headers = ['ห้อง', 'เลขที่', 'ชื่อ-นามสกุล', 'ชื่อเล่น', 'สถานะการเข้าเรียน', 'เวลาเช็คชื่อ', 'วันที่'];
+    const sorted = [...students].sort((a, b) => a.studentNumber - b.studentNumber);
+    const rows = sorted.map((std) => {
+      const rec = classRecords.find((r) => r.studentId === std.id);
       const statusMap = {
         present: 'มาเรียน',
         late: 'มาสาย',
@@ -77,6 +84,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
         absent: 'ขาดเรียน'
       };
       return [
+        std.classroom || roomName,
         std.studentNumber,
         std.name,
         std.nickname,
@@ -86,13 +94,7 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
       ];
     });
 
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `เช็คชื่อ_${selectedClass || attendance.classroom}_${attendance.date}.csv`;
-    link.click();
+    downloadCsv(`เช็คชื่อ_${roomName}_${attendance.date}.csv`, headers, rows);
   };
 
   return (
@@ -187,9 +189,13 @@ export const AttendanceTab: React.FC<AttendanceTabProps> = ({
         </div>
 
         <div className="divide-y divide-slate-100">
-          {students.map((student) => {
+          {students.length === 0 ? (
+            <div className="p-8 text-center text-slate-400 text-xs">
+              ยังไม่มีรายชื่อนักเรียนในห้อง {selectedClass || attendance.classroom} — สามารถเพิ่มนักเรียนได้ที่ปุ่ม &ldquo;จัดการห้อง/เด็ก&rdquo; ด้านบน
+            </div>
+          ) : students.map((student) => {
             const currentStatus = getStudentStatus(student.id);
-            const record = attendance.records.find((r) => r.studentId === student.id);
+            const record = classRecords.find((r) => r.studentId === student.id);
 
             return (
               <div

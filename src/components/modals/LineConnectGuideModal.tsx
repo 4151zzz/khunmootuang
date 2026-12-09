@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Smartphone,
@@ -39,15 +39,26 @@ export const LineConnectGuideModal: React.FC<LineConnectGuideModalProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
 
   // Binding simulator state
-  const [simStudentId, setSimStudentId] = useState<string>(students[0]?.id || '');
+  const [simStudentId, setSimStudentId] = useState<string>(
+    students.find((s) => s.classroom === selectedClass)?.id || ''
+  );
   const [simLineName, setSimLineName] = useState('น้องต้นกล้า (Tonkla)');
   const [simLineUserId, setSimLineUserId] = useState(`U${Math.random().toString(36).substring(2, 10)}`);
   const [boundSuccessNotice, setBoundSuccessNotice] = useState(false);
 
+  const currentClassStudents = students.filter((s) => s.classroom === selectedClass);
+
+  useEffect(() => {
+    if (currentClassStudents.length === 0) {
+      if (simStudentId !== '') setSimStudentId('');
+    } else if (!currentClassStudents.some((s) => s.id === simStudentId)) {
+      setSimStudentId(currentClassStudents[0].id);
+    }
+  }, [selectedClass, students]);
+
   if (!isOpen) return null;
 
-  const currentClassStudents = students.filter((s) => s.classroom === selectedClass);
-  const selectedStudent = students.find((s) => s.id === simStudentId);
+  const selectedStudent = currentClassStudents.find((s) => s.id === simStudentId);
 
   const liffUrl = `https://liff.line.me/2001234567-AbCdEfGh?class=${encodeURIComponent(selectedClass)}`;
 

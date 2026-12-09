@@ -799,7 +799,8 @@ export const lineService = {
     flexBubble: Record<string, unknown>,
     channelAccessToken?: string,
     altText: string = '🐷 คุณหมูทวงแจ้งเตือนการบ้าน!',
-    lineGroupId?: string
+    lineGroupId?: string,
+    mentionAll: boolean = true
   ): Promise<{
     success: boolean;
     deliveredCount: number;
@@ -824,6 +825,7 @@ export const lineService = {
 
     let mode: 'push' | 'multicast' | 'broadcast' = 'broadcast';
     let to: string | string[] | undefined = undefined;
+    const isGroupTarget = Boolean(lineGroupId && /^[CR][0-9a-f]{32}$/i.test(lineGroupId.trim()));
 
     if (lineGroupId && /^[CRU][0-9a-f]{32}$/i.test(lineGroupId.trim())) {
       mode = 'push';
@@ -839,11 +841,50 @@ export const lineService = {
       mode = 'broadcast';
     }
 
-    // Use Vercel serverless endpoint (works from both krunmootuang.web.app and khunmootuang.vercel.app)
-    const apiEndpoint =
-      typeof window !== 'undefined' && window.location.hostname.includes('vercel.app')
-        ? '/api/line-push'
-        : 'https://khunmootuang.vercel.app/api/line-push';
+    // Build LINE messages array (prepend textV2 @all mention when pushing to a LINE Group)
+    const messages: Record<string, unknown>[] = [];
+    if (isGroupTarget && mentionAll) {
+      messages.push({
+        type: 'textV2',
+        text: `{everyone} ${altText}`,
+        substitution: {
+          everyone: {
+            type: 'mention',
+            mentionee: { type: 'all' },
+          },
+        },
+      });
+    }
+    messages.push({
+      type: 'flex',
+      altText,
+      contents: flexBubble,
+    });
+
+    // Prefer custom PHP Server proxy if configured in Settings, otherwise use Vercel serverless endpoint
+    let phpBase = '';
+    if (typeof window !== 'undefined') {
+      try {
+        const rawSettings = localStorage.getItem('khunmoo_settings');
+        if (rawSettings) {
+          const parsed = JSON.parse(rawSettings);
+          if (typeof parsed?.phpApiBaseUrl === 'string' && parsed.phpApiBaseUrl.trim()) {
+            phpBase = parsed.phpApiBaseUrl
+              .trim()
+              .replace(/\/(upload|line-push|line-webhook|index)\.php$/i, '')
+              .replace(/\/+$/, '');
+          }
+        }
+      } catch {
+        // ignore storage parse errors
+      }
+    }
+
+    const apiEndpoint = phpBase
+      ? `${phpBase}/line-push.php`
+      : typeof window !== 'undefined' && window.location.hostname.includes('vercel.app')
+      ? '/api/line-push'
+      : 'https://khunmootuang.vercel.app/api/line-push';
 
     try {
       const res = await fetch(apiEndpoint, {
@@ -856,7 +897,8 @@ export const lineService = {
           mode,
           to,
           altText,
-          flexContents: flexBubble
+          flexContents: flexBubble,
+          messages,
         })
       });
 

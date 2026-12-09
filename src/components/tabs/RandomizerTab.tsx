@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Student, MascotType } from '../../types';
 import { Shuffle, Users, Sparkles, RefreshCw, Trophy, RotateCcw } from 'lucide-react';
 import { sound } from '../../services/soundService';
@@ -6,11 +6,13 @@ import confetti from 'canvas-confetti';
 
 interface RandomizerTabProps {
   students: Student[];
+  selectedClass?: string;
   mascot: MascotType;
 }
 
 export const RandomizerTab: React.FC<RandomizerTabProps> = ({
   students,
+  selectedClass,
   mascot,
 }) => {
   const [mode, setMode] = useState<'gachapon' | 'groups'>('gachapon');
@@ -23,9 +25,15 @@ export const RandomizerTab: React.FC<RandomizerTabProps> = ({
   const [groupCount, setGroupCount] = useState(3);
   const [generatedGroups, setGeneratedGroups] = useState<Student[][]>([]);
 
+  useEffect(() => {
+    setPickedStudent(null);
+    setGeneratedGroups([]);
+    setIsCranking(false);
+  }, [selectedClass]);
+
   // Gachapon Crank
   const handleCrankGachapon = () => {
-    if (isCranking) return;
+    if (isCranking || students.length === 0) return;
     setIsCranking(true);
     setPickedStudent(null);
 
@@ -52,6 +60,7 @@ export const RandomizerTab: React.FC<RandomizerTabProps> = ({
 
   // Group Divider
   const handleGenerateGroups = () => {
+    if (students.length === 0) return;
     sound.playCoin();
     const shuffled = [...students].sort(() => 0.5 - Math.random());
     const groups: Student[][] = Array.from({ length: groupCount }, () => []);
@@ -137,11 +146,11 @@ export const RandomizerTab: React.FC<RandomizerTabProps> = ({
 
             <button
               onClick={handleCrankGachapon}
-              disabled={isCranking}
+              disabled={isCranking || students.length === 0}
               className="mt-4 w-full py-2.5 bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider shadow active:scale-95 transition-all flex items-center justify-center gap-1.5"
             >
               <RotateCcw className={`w-4 h-4 ${isCranking ? 'animate-spin' : ''}`} />
-              {isCranking ? 'กำลังหมุนตู้...' : 'หมุนกาชาปองสุ่มชื่อ!'}
+              {students.length === 0 ? 'ยังไม่มีนักเรียนในห้องนี้' : isCranking ? 'กำลังหมุนตู้...' : 'หมุนกาชาปองสุ่มชื่อ!'}
             </button>
           </div>
 
@@ -200,7 +209,8 @@ export const RandomizerTab: React.FC<RandomizerTabProps> = ({
 
             <button
               onClick={handleGenerateGroups}
-              className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold rounded-2xl text-xs flex items-center gap-1.5 shadow-md active:scale-95 transition-all"
+              disabled={students.length === 0}
+              className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 text-white font-bold rounded-2xl text-xs flex items-center gap-1.5 shadow-md active:scale-95 transition-all"
             >
               <Shuffle className="w-4 h-4" />
               กดสุ่มแบ่งกลุ่มทันที

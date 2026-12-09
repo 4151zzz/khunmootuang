@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Submission, Student, Assignment, MascotType } from '../../types';
 import { Heart, MessageCircle, Send, Sparkles, Award } from 'lucide-react';
 import { sound } from '../../services/soundService';
@@ -7,6 +7,7 @@ interface GalleryTabProps {
   submissions: Submission[];
   students: Student[];
   assignments: Assignment[];
+  selectedClass?: string;
   onUpdateSubmission: (updated: Submission) => void;
   mascot: MascotType;
 }
@@ -15,16 +16,32 @@ export const GalleryTab: React.FC<GalleryTabProps> = ({
   submissions,
   students,
   assignments,
+  selectedClass,
   onUpdateSubmission,
-  mascot,
+  mascot: _mascot,
 }) => {
   const [selectedAsgId, setSelectedAsgId] = useState<string>(assignments[0]?.id || '');
   const [commentInputs, setCommentInputs] = useState<Record<string, string>>({});
 
-  // Submissions that have files/images uploaded
-  const showcaseSubmissions = submissions.filter(
-    (s) => s.assignmentId === selectedAsgId && (s.fileUrl || s.annotatedImageUrl)
-  );
+  useEffect(() => {
+    if (assignments.length === 0) {
+      if (selectedAsgId !== '') setSelectedAsgId('');
+    } else if (!assignments.some((a) => a.id === selectedAsgId)) {
+      setSelectedAsgId(assignments[0].id);
+    }
+  }, [selectedClass, assignments, selectedAsgId]);
+
+  const studentIds = new Set(students.map((s) => s.id));
+
+  // Submissions strictly scoped to the selected assignment & current classroom students
+  const showcaseSubmissions = selectedAsgId
+    ? submissions.filter(
+        (s) =>
+          s.assignmentId === selectedAsgId &&
+          studentIds.has(s.studentId) &&
+          (s.fileUrl || s.annotatedImageUrl || (s.fileUrls && s.fileUrls.length > 0))
+      )
+    : [];
 
   const handleLike = (sub: Submission) => {
     sound.playTap();
@@ -65,11 +82,16 @@ export const GalleryTab: React.FC<GalleryTabProps> = ({
       {/* Header */}
       <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-center gap-2 mb-1 flex-wrap">
             <span className="text-xs font-bold bg-pink-100 text-pink-800 px-2.5 py-0.5 rounded-full flex items-center gap-1">
               <Sparkles className="w-3.5 h-3.5 text-pink-600" />
               ห้องนิทรรศการผลงาน (Peer Review & Gallery)
             </span>
+            {selectedClass && (
+              <span className="text-xs font-bold bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-full">
+                ห้อง {selectedClass}
+              </span>
+            )}
           </div>
           <h2 className="text-xl sm:text-2xl font-black text-slate-800 m-0">
             ระบบแชร์ผลงาน: ชมและให้กำลังใจเพื่อนๆ 🎨✨

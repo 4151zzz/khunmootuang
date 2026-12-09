@@ -143,6 +143,20 @@ export interface LiveRoomConfig {
   isOpen: boolean;
 }
 
+export interface ClassroomLiveRoomData {
+  wordCloud: WordCloudItem[];
+  poll: LivePoll;
+  liveConfig: LiveRoomConfig;
+}
+
+export interface TeacherAccount {
+  id: string;
+  name: string;
+  username: string;
+  subject?: string;
+  role?: string;
+}
+
 export interface LineSettings {
   channelAccessToken: string;
   channelSecret: string;
@@ -150,4 +164,6 @@ export interface LineSettings {
   webhookUrl: string;
   geminiApiKey: string;
   mascotImageUrl?: string;
+  phpApiBaseUrl?: string;
+  googleDriveScriptUrl?: string;
 }

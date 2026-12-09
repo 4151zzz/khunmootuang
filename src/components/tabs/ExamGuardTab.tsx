@@ -20,10 +20,12 @@ import {
   Save,
   X,
   RotateCcw,
-  FileCheck2
+  FileCheck2,
+  FileSpreadsheet
 } from 'lucide-react';
 import { sound } from '../../services/soundService';
 import { alertService } from '../../services/alertService';
+import { downloadCsv } from '../../services/csvExportService';
 
 interface ExamGuardTabProps {
   exams: ExamSession[];
@@ -63,7 +65,7 @@ const getSubjectBadgeStyle = (subject: string) => {
 
 export const ExamGuardTab: React.FC<ExamGuardTabProps> = ({
   exams,
-  students: _students,
+  students,
   classrooms,
   assignments,
   selectedClass,
@@ -90,17 +92,20 @@ export const ExamGuardTab: React.FC<ExamGuardTabProps> = ({
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [examSubmitted, setExamSubmitted] = useState(false);
 
-  const selectedExam = useMemo(
-    () => exams.find((e) => e.id === selectedExamId) || exams[0] || null,
-    [exams, selectedExamId]
-  );
-
-  // Collect all unique subjects from exams + assignments + default suggestions
+  // Collect unique subjects only from exams matching the active classroom
   const allSubjects = useMemo(() => {
     const set = new Set<string>();
-    exams.forEach((e) => e.subject?.trim() && set.add(e.subject.trim()));
+    exams.forEach((e) => {
+      const matchClass =
+        !selectedClass ||
+        e.classroom === 'ทุกห้อง' ||
+        e.classroom === selectedClass;
+      if (matchClass && e.subject?.trim()) {
+        set.add(e.subject.trim());
+      }
+    });
     return Array.from(set);
-  }, [exams]);
+  }, [exams, selectedClass]);
 
   const subjectSuggestions = useMemo(() => {
     const set = new Set<string>(DEFAULT_SUBJECT_SUGGESTIONS);
@@ -121,6 +126,28 @@ export const ExamGuardTab: React.FC<ExamGuardTabProps> = ({
       return matchSubject && matchClass;
     });
   }, [exams, selectedSubjectFilter, selectedClass]);
+
+  const selectedExam = useMemo(
+    () => filteredExams.find((e) => e.id === selectedExamId) || filteredExams[0] || null,
+    [filteredExams, selectedExamId]
+  );
+
+  // Reset subject filter, active mode & selected exam when switching classrooms
+  useEffect(() => {
+    setSelectedSubjectFilter('ทั้งหมด');
+    setFormClassroom(selectedClass || classrooms[0]?.name || 'ทุกห้อง');
+    if (viewMode === 'monitor' || viewMode === 'student_test') {
+      setViewMode('list');
+    }
+  }, [selectedClass]);
+
+  useEffect(() => {
+    if (filteredExams.length === 0) {
+      if (selectedExamId !== '') setSelectedExamId('');
+    } else if (!filteredExams.some((e) => e.id === selectedExamId)) {
+      setSelectedExamId(filteredExams[0].id);
+    }
+  }, [filteredExams, selectedExamId]);
 
   // Anti-cheat Focus Guard for Simulator
   useEffect(() => {
@@ -160,6 +187,71 @@ export const ExamGuardTab: React.FC<ExamGuardTabProps> = ({
     const m = Math.floor(secs / 60);
     const s = secs % 60;
     return `${m} นาที ${s.toString().padStart(2, '0')} วินาที`;
+  };
+
+  const exportExamScoresCSV = (exam: ExamSession) => {
+    sound.playCoin();
+    const statusMap: Record<string, string> = {
+      submitted: 'ส่งข้อสอบแล้ว',
+      in_progress: 'กำลังทำข้อสอบ',
+      flagged: 'ถูกแจ้งเตือนสลับหน้าจอ'
+    };
+
+    const sortedStudents = [...students].sort((a, b) => a.studentNumber - b.studentNumber);
+    const seenLogIds = new Set<string>();
+    const totalQ = exam.questions.length;
+
+    const rows: (string | number)[][] = sortedStudents.map((std) => {
+      const log = exam.logs.find((l) => l.studentId === std.id);
+      if (log) seenLogIds.add(log.studentId);
+      return [
+        std.classroom || selectedClass || exam.classroom,
+        std.studentNumber,
+        std.name,
+        exam.title,
+        exam.subject,
+        log ? statusMap[log.status] || log.status : 'ยังไม่เข้าสอบ',
+        log && typeof log.score === 'number' ? log.score : '-',
+        log?.totalQuestions ?? totalQ,
+        log?.switchCount ?? 0,
+        log?.submittedAt || '-'
+      ];
+    });
+
+    // Include any exam logs not matched to the current roster list (e.g. guest/simulator logs)
+    exam.logs.forEach((log) => {
+      if (!seenLogIds.has(log.studentId)) {
+        rows.push([
+          selectedClass || exam.classroom,
+          '-',
+          log.studentName,
+          exam.title,
+          exam.subject,
+          statusMap[log.status] || log.status,
+          typeof log.score === 'number' ? log.score : '-',
+          log.totalQuestions ?? totalQ,
+          log.switchCount ?? 0,
+          log.submittedAt || '-'
+        ]);
+      }
+    });
+
+    downloadCsv(
+      `คะแนนสอบ_${exam.title.slice(0, 20)}_${selectedClass || exam.classroom}.csv`,
+      [
+        'ห้อง',
+        'เลขที่',
+        'ชื่อ-นามสกุล',
+        'ชื่อชุดข้อสอบ',
+        'วิชา',
+        'สถานะ',
+        'คะแนนที่ได้',
+        'คะแนนเต็ม',
+        'สลับหน้าจอ (ครั้ง)',
+        'เวลาส่ง'
+      ],
+      rows
+    );
   };
 
   // --- CRUD Handlers ---
@@ -998,12 +1090,22 @@ export const ExamGuardTab: React.FC<ExamGuardTabProps> = ({
           </div>
 
           <div className="bg-white rounded-3xl shadow-sm border border-slate-200/80 overflow-hidden">
-            <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between text-xs font-bold text-slate-600">
+            <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-600">
               <span>สถานะการทำข้อสอบรายบุคคล</span>
-              <span className="text-emerald-600 flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-                ตรวจจับ Focus สด
-              </span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => exportExamScoresCSV(selectedExam)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Export คะแนนสอบ (.csv)</span>
+                </button>
+                <span className="text-emerald-600 flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                  ตรวจจับ Focus สด
+                </span>
+              </div>
             </div>
 
             {selectedExam.logs.length === 0 ? (
