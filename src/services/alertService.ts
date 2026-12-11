@@ -122,5 +122,33 @@ export const alertService = {
     });
 
     return formValues || null;
+  },
+
+  // Prompt reason when returning a student's homework for revision
+  async promptReturnReason(studentName: string, defaultReason?: string): Promise<string | null> {
+    const result = await Swal.fire({
+      title: `🔄 ตีกลับงานของ ${studentName}`,
+      text: 'ระบุเหตุผลหรือจุดที่ต้องแก้ไข เพื่อแจ้งให้นักเรียนส่งงานใหม่อีกครั้ง',
+      input: 'textarea',
+      inputValue: defaultReason || '',
+      inputPlaceholder: 'เช่น ภาพไม่ชัด, ยังทำไม่ครบทุกข้อ, กรุณาแก้ไขแล้วส่งใหม่...',
+      showCancelButton: true,
+      confirmButtonColor: '#f59e0b',
+      cancelButtonColor: '#94a3b8',
+      confirmButtonText: '🔄 ยืนยันตีกลับงาน',
+      cancelButtonText: 'ยกเลิก',
+      reverseButtons: true,
+      customClass: {
+        popup: 'rounded-3xl shadow-2xl border border-amber-100 text-slate-800 font-sans',
+        title: 'text-lg font-bold text-slate-900',
+        input: 'rounded-xl text-sm border-slate-300',
+        confirmButton: 'rounded-xl font-bold px-5 py-2.5 shadow-md text-slate-950',
+        cancelButton: 'rounded-xl font-bold px-5 py-2.5'
+      }
+    });
+
+    if (!result.isConfirmed) return null;
+    const trimmed = String(result.value ?? '').trim();
+    return trimmed || 'กรุณาแก้ไขและส่งงานใหม่อีกครั้ง';
   }
 };

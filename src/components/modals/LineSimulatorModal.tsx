@@ -141,7 +141,7 @@ export const LineSimulatorModal: React.FC<LineSimulatorModalProps> = ({
   // Helper to check if a student has submitted the activeAssignment
   const hasStudentSubmitted = (std: Student) => {
     return submissions.some((s) => {
-      if (s.status === 'pending') return false;
+      if (s.status === 'pending' || s.status === 'returned') return false;
       const matchesAsg =
         s.assignmentId === activeAssignment.id ||
         (assignments.length <= 1 && s.assignmentId === 'asg-default');

@@ -14,7 +14,8 @@ import {
   Edit2,
   Images,
   X,
-  Trash2
+  Trash2,
+  RotateCcw
 } from 'lucide-react';
 import { sound } from '../../services/soundService';
 import { alertService } from '../../services/alertService';
@@ -31,6 +32,7 @@ interface AssignmentsTabProps {
   onOpenCanvas: (submission: Submission, student: Student, assignment: Assignment) => void;
   onOpenLineModal: (assignment: Assignment, targetStudentId?: string) => void;
   onUpdateSubmission: (updated: Submission) => void;
+  onDeleteSubmission?: (submissionId: string) => void;
   onCreateAssignment: (newAssignment: Assignment) => void;
   onUpdateAssignment?: (updated: Assignment) => void;
   onDeleteAssignment?: (assignmentId: string) => void;
@@ -49,6 +51,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   onOpenCanvas,
   onOpenLineModal,
   onUpdateSubmission,
+  onDeleteSubmission,
   onCreateAssignment,
   onUpdateAssignment,
   onDeleteAssignment,
@@ -65,7 +68,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   );
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingAssignmentId, setEditingAssignmentId] = useState<string | null>(null);
-  const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'submitted' | 'graded'>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'returned' | 'submitted' | 'graded'>('all');
   const [previewFilesModal, setPreviewFilesModal] = useState<{
     studentName: string;
     urls: string[];
@@ -134,12 +137,16 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
     };
   });
 
-  const submittedCount = enrichedSubmissions.filter((s) => s.submission.status !== 'pending').length;
+  const submittedCount = enrichedSubmissions.filter(
+    (s) => s.submission.status !== 'pending' && s.submission.status !== 'returned'
+  ).length;
+  const returnedCount = enrichedSubmissions.filter((s) => s.submission.status === 'returned').length;
   const pendingCount = enrichedSubmissions.filter((s) => s.submission.status === 'pending').length;
   const gradedCount = enrichedSubmissions.filter((s) => s.submission.status === 'graded').length;
 
   const filteredList = enrichedSubmissions.filter((item) => {
     if (filterStatus === 'pending') return item.submission.status === 'pending';
+    if (filterStatus === 'returned') return item.submission.status === 'returned';
     if (filterStatus === 'submitted') return item.submission.status.startsWith('submitted');
     if (filterStatus === 'graded') return item.submission.status === 'graded';
     return true;
@@ -240,6 +247,8 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
         student.nickname,
         submission.status === 'graded'
           ? 'ตรวจแล้ว'
+          : submission.status === 'returned'
+          ? 'ตีกลับแก้ไข'
           : submission.status === 'pending'
           ? 'ยังไม่ส่ง'
           : 'ส่งแล้ว',
@@ -292,13 +301,14 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                 subStudent.name.trim() === std.name.trim())
           );
         });
-        if (sub && sub.status !== 'pending') {
+        if (sub && sub.status !== 'pending' && sub.status !== 'returned') {
           submittedTotal++;
         }
         if (sub && typeof sub.score === 'number') {
           earnedSum += sub.score;
           return sub.score;
         }
+        if (sub?.status === 'returned') return 'ตีกลับแก้ไข';
         return sub && sub.status !== 'pending' ? 'รอตรวจ' : '-';
       });
 
@@ -323,6 +333,53 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
   };
 
   const mascotEmoji = mascot === 'chicken' ? '🐔' : '🐷';
+
+  const handleReturnSubmission = async (submission: Submission, student: Student) => {
+    const reason = await alertService.promptReturnReason(
+      student.name,
+      submission.returnReason || (submission.teacherComment !== 'ส่งงานที่โต๊ะครูเรียบร้อย' ? submission.teacherComment : '')
+    );
+    if (reason === null) return;
+    sound.playWarning();
+    onUpdateSubmission({
+      ...submission,
+      status: 'returned',
+      score: undefined,
+      returnReason: reason,
+      returnedAt: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      teacherComment: reason,
+    });
+    alertService.showSuccess('ตีกลับงานเรียบร้อย 🔄', `แจ้งแก้ไขไปยัง ${student.name} แล้ว`);
+  };
+
+  const handleDeleteStudentSubmission = async (submission: Submission, student: Student) => {
+    const confirmed = await alertService.confirmDelete({
+      title: `ลบงานที่ส่งของ ${student.name}?`,
+      text: 'ไฟล์งานที่ส่งและคะแนนของงานนี้จะถูกลบออก และสถานะจะกลับเป็น "ยังไม่ส่ง"',
+      confirmText: 'ใช่, ลบงานที่ส่ง!',
+    });
+    if (!confirmed) return;
+    sound.playTap();
+    if (onDeleteSubmission) {
+      onDeleteSubmission(submission.id);
+    } else {
+      onUpdateSubmission({
+        ...submission,
+        status: 'pending',
+        submittedAt: undefined,
+        fileUrl: undefined,
+        fileUrls: undefined,
+        fileNames: undefined,
+        annotatedImageUrl: undefined,
+        score: undefined,
+        teacherComment: undefined,
+        aiFeedback: undefined,
+        returnReason: undefined,
+        returnedAt: undefined,
+      });
+    }
+    alertService.showSuccess('ลบงานที่ส่งเรียบร้อยแล้ว');
+  };
 
   return (
     <div className="space-y-6">
@@ -531,6 +588,16 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
               ยังไม่ส่ง ({pendingCount})
             </button>
             <button
+              onClick={() => setFilterStatus('returned')}
+              className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap cursor-pointer ${
+                filterStatus === 'returned'
+                  ? 'bg-orange-500 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              ตีกลับแก้ไข ({returnedCount})
+            </button>
+            <button
               onClick={() => setFilterStatus('submitted')}
               className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap cursor-pointer ${
                 filterStatus === 'submitted'
@@ -579,6 +646,7 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
           ) : (
             filteredList.map(({ student, submission }) => {
               const isPending = submission.status === 'pending';
+              const isReturned = submission.status === 'returned';
               const isGraded = submission.status === 'graded';
               const allFiles =
                 submission.fileUrls && submission.fileUrls.length > 0
@@ -673,6 +741,18 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                         <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
                         ยังไม่ส่งการบ้าน
                       </span>
+                    ) : isReturned ? (
+                      <div className="text-left md:text-center">
+                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-orange-100 text-orange-800 font-bold border border-orange-200 w-fit">
+                          <RotateCcw className="w-3.5 h-3.5 text-orange-600" />
+                          ตีกลับให้แก้ไข{submission.returnedAt ? ` (${submission.returnedAt} น.)` : ''}
+                        </span>
+                        {(submission.returnReason || submission.teacherComment) && (
+                          <p className="text-[11px] text-orange-700 mt-1 max-w-xs line-clamp-1 italic">
+                            &ldquo;{submission.returnReason || submission.teacherComment}&rdquo;
+                          </p>
+                        )}
+                      </div>
                     ) : isGraded ? (
                       <div className="text-left md:text-center">
                         <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold border border-emerald-200">
@@ -713,6 +793,8 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                             onUpdateSubmission({
                               ...submission,
                               status: submission.score !== undefined ? 'graded' : 'submitted_ontime',
+                              returnReason: undefined,
+                              returnedAt: undefined,
                               submittedAt:
                                 submission.submittedAt ||
                                 `${new Date().toLocaleTimeString('th-TH', {
@@ -728,6 +810,8 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                               status: 'pending',
                               submittedAt: undefined,
                               score: undefined,
+                              returnReason: undefined,
+                              returnedAt: undefined,
                               teacherComment:
                                 submission.teacherComment === 'ส่งงานที่โต๊ะครูเรียบร้อย'
                                   ? undefined
@@ -767,6 +851,28 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                           <Sparkles className="w-3.5 h-3.5 text-amber-200" />
                           AI ช่วยตรวจ
                         </button>
+
+                        {/* Return for Revision */}
+                        <button
+                          type="button"
+                          onClick={() => handleReturnSubmission(submission, student)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 bg-orange-50 hover:bg-orange-100 text-orange-700 rounded-xl text-xs font-bold border border-orange-200 transition-colors cursor-pointer"
+                          title="ตีกลับงานให้นักเรียนแก้ไขแล้วส่งใหม่"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>ตีกลับ</span>
+                        </button>
+
+                        {/* Delete Submission */}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteStudentSubmission(submission, student)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold border border-rose-200 transition-colors cursor-pointer"
+                          title="ลบงานที่ส่งและคะแนนของนักเรียนคนนี้"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>ลบ</span>
+                        </button>
                       </>
                     )}
 
@@ -784,7 +890,9 @@ export const AssignmentsTab: React.FC<AssignmentsTabProps> = ({
                             onUpdateSubmission({
                               ...submission,
                               score: val,
-                              status: val !== undefined ? 'graded' : 'submitted_ontime'
+                              status: val !== undefined ? 'graded' : 'submitted_ontime',
+                              returnReason: val !== undefined ? undefined : submission.returnReason,
+                              returnedAt: val !== undefined ? undefined : submission.returnedAt,
                             });
                           }}
                           className="w-12 text-center text-xs font-bold bg-transparent outline-none"

@@ -40,7 +40,7 @@ export interface OwnedPet {
   obtainedAt: string;
 }
 
-export type SubmissionStatus = 'pending' | 'submitted_ontime' | 'submitted_late' | 'graded';
+export type SubmissionStatus = 'pending' | 'returned' | 'submitted_ontime' | 'submitted_late' | 'graded';
 
 export interface Submission {
   id: string;
@@ -55,6 +55,8 @@ export interface Submission {
   score?: number;
   maxScore: number;
   teacherComment?: string;
+  returnReason?: string;
+  returnedAt?: string;
   aiFeedback?: {
     strengths: string;
     suggestions: string;

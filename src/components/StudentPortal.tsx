@@ -432,7 +432,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
               const sub = submissions.find(
                 (s) => s.assignmentId === asg.id && s.studentId === currentStudent.id
               );
-              const isSubmitted = sub && sub.status !== 'pending';
+              const isReturned = sub?.status === 'returned';
+              const isSubmitted = Boolean(sub && sub.status !== 'pending' && !isReturned);
               const isGraded = sub?.status === 'graded';
               const allFiles =
                 sub?.fileUrls && sub.fileUrls.length > 0
@@ -464,6 +465,10 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                         {sub.score}/{sub.maxScore}
                       </span>
+                    ) : isReturned ? (
+                      <span className="text-[11px] font-bold bg-orange-100 text-orange-800 px-2.5 py-0.5 rounded-lg shrink-0 border border-orange-200">
+                        🔄 ครูตีกลับให้แก้ไข
+                      </span>
                     ) : isSubmitted ? (
                       <span className="text-[11px] font-bold bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-lg shrink-0">
                         ส่งแล้ว ({allFiles.length} ไฟล์) • รอตรวจ
@@ -491,12 +496,16 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                     </span>
                   </div>
 
-                  {/* Teacher comment if graded */}
-                  {sub?.teacherComment && (
+                  {/* Teacher comment / return reason */}
+                  {isReturned ? (
+                    <div className="p-2.5 bg-orange-50 rounded-xl text-xs text-orange-900 border border-orange-200">
+                      <strong>🔄 ครูตีกลับให้แก้ไข:</strong> &ldquo;{sub?.returnReason || sub?.teacherComment || 'กรุณาแก้ไขและส่งงานใหม่อีกครั้ง'}&rdquo;
+                    </div>
+                  ) : sub?.teacherComment ? (
                     <div className="p-2.5 bg-emerald-50 rounded-xl text-xs text-emerald-900 border border-emerald-200">
                       <strong>💬 ข้อเสนอแนะจากครู:</strong> &ldquo;{sub.teacherComment}&rdquo;
                     </div>
-                  )}
+                  ) : null}
 
                   {/* Submitted multiple files gallery preview */}
                   {allFiles.length > 0 && !isUploadingThis && (
@@ -644,7 +653,15 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
                   {/* Actions: Send homework / Add more files / Draw */}
                   {!isUploadingThis && (
                     <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
-                      {!isSubmitted ? (
+                      {isReturned ? (
+                        <button
+                          onClick={() => handleOpenUploadArea(asg.id, sub)}
+                          className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs rounded-xl shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                        >
+                          <RefreshCw className="w-4 h-4" />
+                          <span>แก้ไขและส่งงานใหม่</span>
+                        </button>
+                      ) : !isSubmitted ? (
                         <>
                           <button
                             onClick={() => {

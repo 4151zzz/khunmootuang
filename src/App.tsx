@@ -331,6 +331,24 @@ export function App() {
     storageService.addOrUpdateSubmission(updated);
   };
 
+  const handleDeleteSubmission = (submissionId: string) => {
+    const target = submissions.find((s) => s.id === submissionId);
+    if (target) {
+      const urlsToDelete = [
+        ...(target.fileUrl ? [target.fileUrl] : []),
+        ...(target.fileUrls || []),
+      ];
+      if (urlsToDelete.length > 0) {
+        storageService.deleteFilesFromPhp(urlsToDelete, settings.phpApiBaseUrl);
+      }
+    }
+    setSubmissions((prev) => {
+      const next = prev.filter((s) => s.id !== submissionId);
+      storageService.saveSubmissions(next, true);
+      return next;
+    });
+  };
+
   const handleSubmitLiveWord = async (word: string, roomName = selectedClass) => {
     const seed = getRoomLiveData(roomName);
     const nextRooms = await storageService.submitClassLiveWord(roomName, word, seed);
@@ -439,6 +457,8 @@ export function App() {
       fileNames: fileNames || urls.map((_, idx) => `ไฟล์ที่ ${idx + 1}`),
       status: 'submitted_ontime',
       maxScore: targetAsg?.maxScore || 10,
+      returnReason: undefined,
+      returnedAt: undefined,
       peerLikes: existingIndex >= 0 ? submissions[existingIndex].peerLikes : 0,
       peerComments: existingIndex >= 0 ? submissions[existingIndex].peerComments : []
     };
@@ -490,6 +510,8 @@ export function App() {
       score,
       status: 'graded',
       teacherComment: comment,
+      returnReason: undefined,
+      returnedAt: undefined,
       aiFeedback: {
         strengths: aiFeedback.strengths,
         suggestions: aiFeedback.suggestions,
@@ -527,7 +549,7 @@ export function App() {
         const sub = selectedClassSubmissions.find(
           (s) => s.assignmentId === primaryClassAssignment.id && s.studentId === std.id
         );
-        return !sub || sub.status === 'pending';
+        return !sub || sub.status === 'pending' || sub.status === 'returned';
       }).length
     : 0;
 
@@ -653,6 +675,7 @@ export function App() {
                   onOpenCanvas={(sub, std, asg) => setCanvasModalData({ submission: sub, student: std, assignment: asg })}
                   onOpenLineModal={(asg, targetStudentId) => handleOpenLineModal(asg, targetStudentId)}
                   onUpdateSubmission={handleUpdateSubmission}
+                  onDeleteSubmission={handleDeleteSubmission}
                   onCreateAssignment={handleCreateAssignment}
                   onUpdateAssignment={handleUpdateAssignment}
                   onDeleteAssignment={(asgId) => {
