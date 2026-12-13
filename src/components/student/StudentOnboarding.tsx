@@ -30,7 +30,7 @@ export const StudentOnboarding: React.FC<StudentOnboardingProps> = ({
   );
   const [newName, setNewName] = useState(lineProfile?.displayName || '');
   const [newNickname, setNewNickname] = useState('');
-  const [newStudentNumber, setNewStudentNumber] = useState<number>(1);
+  const [newStudentNumber, setNewStudentNumber] = useState<string>('');
 
   // Prefill name from LINE profile when it arrives
   React.useEffect(() => {
@@ -65,7 +65,12 @@ export const StudentOnboarding: React.FC<StudentOnboardingProps> = ({
         alertService.showWarning('กรุณากรอกข้อมูล', 'กรุณากรอกชื่อ-นามสกุลของนักเรียนครับ');
         return;
       }
-      const targetNum = Number(newStudentNumber) || classStudents.length + 1;
+      const parsedNum = parseInt(newStudentNumber.trim(), 10);
+      if (!parsedNum || parsedNum < 1) {
+        alertService.showWarning('กรุณากรอกเลขที่', 'กรุณาระบุเลขที่ของนักเรียน (ตั้งแต่ 1 ขึ้นไป) ครับ');
+        return;
+      }
+      const targetNum = parsedNum;
       // Check if a student in this class already has the same studentNumber or name!
       const existingMatch = classStudents.find(
         (s) =>
@@ -347,10 +352,12 @@ export const StudentOnboarding: React.FC<StudentOnboardingProps> = ({
                     เลขที่
                   </label>
                   <input
-                    type="number"
-                    min="1"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="เช่น 15"
                     value={newStudentNumber}
-                    onChange={(e) => setNewStudentNumber(parseInt(e.target.value) || 1)}
+                    onChange={(e) => setNewStudentNumber(e.target.value.replace(/[^0-9]/g, ''))}
                     className="w-full text-xs font-medium px-3 py-2 bg-white rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-rose-400"
                   />
                 </div>
