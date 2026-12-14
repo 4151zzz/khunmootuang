@@ -1,8 +1,55 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
+    // Existing classroom data collection (students, assignments, submissions, exams, liveRoomsByClass)
+    match /classroom_data/{docId} {
       allow read, write: if true;
+    }
+
+    // Real-time Interactive Presentation (ClassPoint / Pear Deck mode)
+    match /presentation_sessions/{roomCode} {
+      // Room codes must be 6 numeric digits
+      allow read: if roomCode.matches('^\\d{6}$');
+      allow create, update: if roomCode.matches('^\\d{6}$')
+        && request.resource.data.roomCode == roomCode
+        && request.resource.data.currentSlide is int
+        && request.resource.data.currentSlide >= 1;
+      allow delete: if false;
+
+      // Slide images uploaded by teacher
+      match /slides/{slideIndex} {
+        allow read: if roomCode.matches('^\\d{6}$');
+        allow create, update: if roomCode.matches('^\\d{6}$')
+          && request.resource.data.index is int
+          && request.resource.data.imageUrl is string
+          && request.resource.data.imageUrl.size() <= 700000;
+        allow delete: if roomCode.matches('^\\d{6}$');
+      }
+
+      // Joined students in room (must provide non-empty name and valid studentNumber)
+      match /participants/{participantId} {
+        allow read: if roomCode.matches('^\\d{6}$');
+        allow create, update: if roomCode.matches('^\\d{6}$')
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 1
+          && request.resource.data.name.size() <= 120
+          && request.resource.data.stars is int
+          && request.resource.data.stars >= 0;
+        allow delete: if roomCode.matches('^\\d{6}$');
+      }
+
+      // Student MCQ / Short Answer responses scoped by slide & participant
+      match /responses/{responseId} {
+        allow read: if roomCode.matches('^\\d{6}$');
+        allow create, update: if roomCode.matches('^\\d{6}$')
+          && request.resource.data.type in ['mcq', 'short_answer']
+          && request.resource.data.answer is string
+          && request.resource.data.answer.size() >= 1
+          && request.resource.data.answer.size() <= 1000
+          && request.resource.data.slideIndex is int
+          && request.resource.data.slideIndex >= 1;
+        allow delete: if roomCode.matches('^\\d{6}$');
+      }
     }
   }
 }

@@ -169,3 +169,67 @@ export interface LineSettings {
   phpApiBaseUrl?: string;
   googleDriveScriptUrl?: string;
 }
+
+export type PresentationToolMode = 'none' | 'mcq' | 'short_answer';
+
+export interface SlideQuestionConfig {
+  type: 'mcq' | 'short_answer';
+  prompt: string;
+  mcqOptions?: string[];
+  mcqChoiceLabels?: Record<string, string>;
+  mcqCorrectOption?: string | null;
+  timerSec?: number;
+}
+
+export interface PresentationSession {
+  roomCode: string;
+  classroom: string;
+  title: string;
+  totalSlides: number;
+  currentSlide: number;
+  activeTool: PresentationToolMode;
+  questionPrompt: string;
+  mcqOptions: string[];
+  mcqChoiceLabels?: Record<string, string>;
+  mcqCorrectOption?: string | null;
+  isQuestionOpen: boolean;
+  isPresenting?: boolean;
+  slideQuestions?: Record<string, SlideQuestionConfig>;
+  timerEndAt: number | null;
+  timerDurationSec: number;
+  pickedParticipantId?: string | null;
+  pickedParticipantName?: string | null;
+  isActive: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface PresentationSlide {
+  index: number;
+  imageUrl: string;
+  thumbUrl: string;
+  width: number;
+  height: number;
+}
+
+export interface PresentationParticipant {
+  id: string;
+  studentNumber: number;
+  name: string;
+  classroom?: string;
+  stars: number;
+  joinedAt: number;
+  lastSeenAt: number;
+}
+
+export interface PresentationResponse {
+  id: string;
+  slideIndex: number;
+  participantId: string;
+  studentName: string;
+  studentNumber: number;
+  type: 'mcq' | 'short_answer';
+  answer: string;
+  starsAwarded: number;
+  submittedAt: number;
+}

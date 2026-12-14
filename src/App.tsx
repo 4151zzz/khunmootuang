@@ -18,6 +18,7 @@ import {
   TeacherAccount
 } from './types';
 import { storageService } from './services/storageService';
+import { presentationService } from './services/presentationService';
 import { sound } from './services/soundService';
 import { Navbar } from './components/Navbar';
 import { MascotBanner } from './components/MascotBanner';
@@ -26,12 +27,14 @@ import { AttendanceTab } from './components/tabs/AttendanceTab';
 import { SeatingGridTab } from './components/tabs/SeatingGridTab';
 import { ExamGuardTab } from './components/tabs/ExamGuardTab';
 import { LiveRoomTab } from './components/tabs/LiveRoomTab';
+import { PresentationTab } from './components/tabs/PresentationTab';
 import { GamificationTab } from './components/tabs/GamificationTab';
 import { GalleryTab } from './components/tabs/GalleryTab';
 import { RandomizerTab } from './components/tabs/RandomizerTab';
 import { StudentPortal } from './components/StudentPortal';
 import { StudentOnboarding } from './components/student/StudentOnboarding';
 import { StudentLiveRoom } from './components/student/StudentLiveRoom';
+import { StudentPresentationView } from './components/student/StudentPresentationView';
 import { TeacherLogin } from './components/TeacherLogin';
 import { liffService, LineUserProfile } from './services/liffService';
 
@@ -51,6 +54,7 @@ import {
   Grid,
   ShieldAlert,
   Radio,
+  Presentation,
   Sparkles,
   Image,
   Shuffle
@@ -106,13 +110,31 @@ export function App() {
     }
     return false;
   });
+  const [urlPresentationRoom, setUrlPresentationRoom] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return (params.get('room') || '').replace(/\D/g, '').slice(0, 6);
+    }
+    return '';
+  });
+  const [isDirectPresentMode, setIsDirectPresentMode] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('tab') === 'present' || /^\d{6}$/.test((params.get('room') || '').trim());
+    }
+    return false;
+  });
+  const [studentActiveTab, setStudentActiveTab] = useState<'assignments' | 'exams' | 'pets' | 'live' | 'present'>(() =>
+    isDirectPresentMode ? 'present' : isDirectLiveMode ? 'live' : 'assignments'
+  );
+  const [activePresentationRooms, setActivePresentationRooms] = useState<Record<string, string>>({});
 
   const [showManageClassModal, setShowManageClassModal] = useState(false);
   const [showLineGuideModal, setShowLineGuideModal] = useState(false);
 
   // Active teacher tab
   const [activeTab, setActiveTab] = useState<
-    'assignments' | 'attendance' | 'seating' | 'exam' | 'liveroom' | 'gamification' | 'gallery' | 'randomizer'
+    'assignments' | 'attendance' | 'seating' | 'exam' | 'liveroom' | 'presentation' | 'gamification' | 'gallery' | 'randomizer'
   >('assignments');
 
   // Active student for Student Portal view
@@ -131,6 +153,11 @@ export function App() {
       return null;
     }
   });
+
+  const isWideStudentPresent =
+    role === 'student' &&
+    ((isDirectPresentMode && !boundStudentId && !isSwitchingStudent) ||
+      (Boolean(boundStudentId) && !isSwitchingStudent && studentActiveTab === 'present'));
 
   // Initialize LINE LIFF SDK & automatically retrieve real LINE profile
   useEffect(() => {
@@ -240,8 +267,11 @@ export function App() {
       onSettingsChange: (data) => setSettings(data),
     });
 
+    const unsubPresentRooms = presentationService.subscribeActiveRoomsByClass(setActivePresentationRooms);
+
     return () => {
       unsubscribe();
+      unsubPresentRooms();
     };
   }, []);
 
@@ -568,6 +598,7 @@ export function App() {
     { id: 'seating', label: 'ผังห้อง & แต้มพิเศษ', icon: Grid },
     { id: 'exam', label: 'ระบบสอบ Anti-cheat', icon: ShieldAlert },
     { id: 'liveroom', label: 'จอสด (WordCloud/Poll)', icon: Radio },
+    { id: 'presentation', label: 'นำเสนอสไลด์สด', icon: Presentation },
     { id: 'gamification', label: 'Gamification & ไข่สุ่ม', icon: Sparkles },
     { id: 'gallery', label: 'แกลเลอรีผลงาน', icon: Image },
     { id: 'randomizer', label: 'กาชาปอง & สุ่มกลุ่ม', icon: Shuffle },
@@ -606,7 +637,15 @@ export function App() {
       )}
 
       {/* Main Content Area */}
-      <main className={`flex-1 w-full mx-auto transition-all ${role === 'student' ? 'max-w-xl p-0 sm:px-4 sm:py-6' : 'max-w-7xl px-2.5 sm:px-6 lg:px-8 py-3 sm:py-6'}`}>
+      <main
+        className={`flex-1 w-full mx-auto transition-all ${
+          role === 'student'
+            ? isWideStudentPresent
+              ? 'max-w-7xl p-0 sm:px-4 lg:px-6 sm:py-4'
+              : 'max-w-xl p-0 sm:px-4 sm:py-6'
+            : 'max-w-7xl px-2.5 sm:px-6 lg:px-8 py-3 sm:py-6'
+        }`}
+      >
         
         {/* Role Mode 1: Teacher Login Gate or Dashboard */}
         {role === 'teacher' && !loggedInTeacher && (
@@ -753,6 +792,13 @@ export function App() {
                 />
               )}
 
+              {activeTab === 'presentation' && (
+                <PresentationTab
+                  selectedClass={selectedClass}
+                  activeRoomCode={activePresentationRooms[selectedClass]}
+                />
+              )}
+
               {activeTab === 'gamification' && (
                 <GamificationTab
                   students={selectedClassStudents}
@@ -789,7 +835,34 @@ export function App() {
         {/* Role Mode 2: Student LIFF Portal */}
         {role === 'student' && (
           <div>
-            {isDirectLiveMode && !boundStudentId && !isSwitchingStudent ? (
+            {isDirectPresentMode && !boundStudentId && !isSwitchingStudent ? (
+              <div className="w-full max-w-md lg:max-w-7xl mx-auto min-h-screen lg:min-h-0 bg-slate-100 pb-10 lg:pb-4 flex flex-col shadow-2xl sm:rounded-3xl overflow-hidden border border-slate-300 transition-all">
+                <div className="bg-[#24303c] text-white px-4 py-3 flex items-center justify-between shadow">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-full bg-indigo-500 flex items-center justify-center text-lg shadow-sm">
+                      📊
+                    </div>
+                    <div>
+                      <div className="font-bold text-xs">คุณหมูทวง สไลด์สด</div>
+                      <div className="text-[10px] text-slate-300">Interactive Presentation</div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setIsDirectPresentMode(false);
+                      setUrlPresentationRoom('');
+                      setIsSwitchingStudent(true);
+                    }}
+                    className="text-[11px] bg-white/10 hover:bg-white/20 text-amber-300 font-bold px-2.5 py-1 rounded-lg transition-all cursor-pointer"
+                  >
+                    เข้าหน้าส่งงาน / เลือกชื่อ
+                  </button>
+                </div>
+                <StudentPresentationView
+                  initialRoomCode={urlPresentationRoom || activePresentationRooms[selectedClass] || ''}
+                />
+              </div>
+            ) : isDirectLiveMode && !boundStudentId && !isSwitchingStudent ? (
               <div className="max-w-md mx-auto min-h-screen bg-slate-100 pb-10 flex flex-col shadow-2xl rounded-3xl overflow-hidden border border-slate-300">
                 <div className="bg-[#24303c] text-white px-4 py-3 flex items-center justify-between shadow">
                   <div className="flex items-center gap-2">
@@ -850,7 +923,9 @@ export function App() {
                   poll={studentLiveRoom.poll}
                   liveConfig={studentLiveRoom.liveConfig}
                   exams={exams}
-                  initialTab={isDirectLiveMode ? 'live' : 'assignments'}
+                  initialTab={isDirectPresentMode ? 'present' : isDirectLiveMode ? 'live' : 'assignments'}
+                  initialRoomCode={urlPresentationRoom || activePresentationRooms[studentRoomName] || ''}
+                  onTabChange={setStudentActiveTab}
                   onOpenCanvas={(sub, std, asg) => setCanvasModalData({ submission: sub, student: std, assignment: asg })}
                   onOpenHatchModal={(std) => setHatchModalStudent(std)}
                   onUploadHomework={handleUploadHomework}

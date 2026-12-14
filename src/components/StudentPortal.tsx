@@ -16,6 +16,7 @@ import {
   Plus,
   Images,
   Radio,
+  Presentation,
   FileCheck2
 } from 'lucide-react';
 import { sound } from '../services/soundService';
@@ -24,6 +25,7 @@ import { alertService } from '../services/alertService';
 import { storageService } from '../services/storageService';
 import { StudentLiveRoom } from './student/StudentLiveRoom';
 import { StudentExamView } from './student/StudentExamView';
+import { StudentPresentationView } from './student/StudentPresentationView';
 
 interface StudentPortalProps {
   currentStudent: Student;
@@ -33,7 +35,9 @@ interface StudentPortalProps {
   poll: LivePoll;
   liveConfig: LiveRoomConfig;
   exams: ExamSession[];
-  initialTab?: 'assignments' | 'exams' | 'pets' | 'live';
+  initialTab?: 'assignments' | 'exams' | 'pets' | 'live' | 'present';
+  initialRoomCode?: string;
+  onTabChange?: (tab: 'assignments' | 'exams' | 'pets' | 'live' | 'present') => void;
   onOpenCanvas: (submission: Submission, student: Student, assignment: Assignment) => void;
   onOpenHatchModal: (student: Student) => void;
   onUploadHomework: (
@@ -116,6 +120,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   liveConfig,
   exams,
   initialTab = 'assignments',
+  initialRoomCode = '',
+  onTabChange,
   onOpenCanvas,
   onOpenHatchModal,
   onUploadHomework,
@@ -129,7 +135,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   lineProfile,
   onRebind,
 }) => {
-  const [activeTab, setActiveTab] = useState<'assignments' | 'exams' | 'pets' | 'live'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'assignments' | 'exams' | 'pets' | 'live' | 'present'>(initialTab);
   const [uploadingAsgId, setUploadingAsgId] = useState<string | null>(null);
   const [stagedFiles, setStagedFiles] = useState<{ url: string; name: string }[]>([]);
   const [isProcessingFiles, setIsProcessingFiles] = useState(false);
@@ -139,6 +145,10 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
+
+  useEffect(() => {
+    onTabChange?.(activeTab);
+  }, [activeTab, onTabChange]);
 
   // Auto-open assignment if ?assignmentId=... is present in URL (from LINE Flex Card click)
   React.useEffect(() => {
@@ -239,7 +249,11 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   if (!currentStudent) return null;
 
   return (
-    <div className="w-full max-w-xl mx-auto min-h-[100dvh] bg-slate-100 pb-20 flex flex-col shadow-2xl sm:rounded-3xl sm:border sm:border-slate-300 sm:my-3 overflow-hidden">
+    <div
+      className={`w-full mx-auto min-h-[100dvh] lg:min-h-0 bg-slate-100 pb-20 lg:pb-6 flex flex-col shadow-2xl sm:rounded-3xl sm:border sm:border-slate-300 sm:my-3 overflow-hidden transition-all ${
+        activeTab === 'present' ? 'max-w-xl lg:max-w-7xl' : 'max-w-xl'
+      }`}
+    >
       
       {/* LINE LIFF Header Bar */}
       <div className="bg-[#24303c] text-white px-4 py-3 flex items-center justify-between shadow">
@@ -293,8 +307,14 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       </div>
 
       {/* Student Profile & Gamification Card */}
-      <div className="bg-gradient-to-br from-rose-500 via-pink-600 to-amber-500 text-white p-5 shadow-md">
-        <div className="flex items-center justify-between">
+      <div
+        className={`bg-gradient-to-br from-rose-500 via-pink-600 to-amber-500 text-white shadow-md ${
+          activeTab === 'present'
+            ? 'p-5 lg:px-5 lg:py-3 lg:flex lg:items-center lg:justify-between lg:gap-6'
+            : 'p-5'
+        }`}
+      >
+        <div className="flex items-center justify-between lg:gap-4">
           <div className="flex items-center gap-3">
             <div className="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-3xl shadow-inner border border-white/30">
               {currentStudent.avatar}
@@ -324,7 +344,13 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         </div>
 
         {/* EXP Bar & Egg Counter */}
-        <div className="mt-4 pt-3 border-t border-white/20 flex items-center justify-between text-xs">
+        <div
+          className={`${
+            activeTab === 'present'
+              ? 'mt-4 pt-3 border-t border-white/20 lg:mt-0 lg:pt-0 lg:border-t-0 lg:flex-1 lg:max-w-md'
+              : 'mt-4 pt-3 border-t border-white/20'
+          } flex items-center justify-between text-xs`}
+        >
           <div className="flex-1 mr-4">
             <div className="flex justify-between text-[11px] mb-1 font-bold text-pink-100">
               <span>{currentStudent.exp} EXP สะสม</span>
@@ -403,6 +429,17 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         >
           <Radio className={`w-3.5 h-3.5 ${liveConfig.isOpen ? 'text-emerald-500 animate-pulse' : ''}`} />
           <span>จอสด</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('present')}
+          className={`flex-1 py-3 text-center border-b-2 transition-all flex items-center justify-center gap-1 cursor-pointer ${
+            activeTab === 'present'
+              ? 'border-indigo-600 text-indigo-600 bg-indigo-50/40'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <Presentation className="w-3.5 h-3.5" />
+          <span>สไลด์สด</span>
         </button>
       </div>
 
@@ -762,6 +799,16 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
             onSubmitWord={onSubmitLiveWord}
             onVotePoll={onVoteLivePoll}
             classroomName={currentStudent.classroom}
+          />
+        </div>
+      )}
+
+      {/* Tab 4: Real-time Interactive Presentation */}
+      {activeTab === 'present' && (
+        <div className="flex-1 overflow-y-auto">
+          <StudentPresentationView
+            currentStudent={currentStudent}
+            initialRoomCode={initialRoomCode}
           />
         </div>
       )}
