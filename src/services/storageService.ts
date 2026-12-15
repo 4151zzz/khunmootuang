@@ -94,6 +94,7 @@ async function syncToFirestore(key: string, data: unknown, force = false) {
 export interface RealtimeSyncCallbacks {
   onClassroomsChange?: (classrooms: Classroom[]) => void;
   onStudentsChange?: (students: Student[]) => void;
+  onStudentsCloudReady?: () => void;
   onAssignmentsChange?: (assignments: Assignment[]) => void;
   onSubmissionsChange?: (submissions: Submission[]) => void;
   onAttendanceChange?: (attendance: AttendanceRecord) => void;
@@ -123,12 +124,13 @@ export const storageService = {
       const unsub = onSnapshot(
         docRef,
         (snapshot) => {
+          const isFirstSnapshot = !loadedFromCloud[key];
           loadedFromCloud[key] = true;
           if (snapshot.exists()) {
             const val = snapshot.data()?.data as T;
             if (val !== undefined) {
               const jsonStr = JSON.stringify(val);
-              if (lastSavedJson[key] !== jsonStr) {
+              if (isFirstSnapshot || lastSavedJson[key] !== jsonStr) {
                 lastSavedJson[key] = jsonStr;
                 localStorage.setItem(storageKey, jsonStr);
                 callback(val);
@@ -151,10 +153,16 @@ export const storageService = {
               callback(fallbackValue);
             }
           }
+          if (key === 'students') {
+            callbacks.onStudentsCloudReady?.();
+          }
         },
         (error) => {
           loadedFromCloud[key] = true;
           console.warn(`Realtime sync listener warning (${key}):`, error);
+          if (key === 'students') {
+            callbacks.onStudentsCloudReady?.();
+          }
         }
       );
 
@@ -179,41 +187,91 @@ export const storageService = {
     };
   },
 
-  // Add or update student directly in Firestore to prevent overwrite conflicts
-  async addOrUpdateStudent(newStudent: Student): Promise<Student[]> {
+  // Add or update student atomically in Firestore using runTransaction to prevent race-condition overwrites
+  async addOrUpdateStudent(newStudent: Student): Promise<{ student: Student; students: Student[] }> {
+    const docRef = doc(db, 'classroom_data', 'students');
+    const cleanNew: Student = { ...newStudent };
+    if (!cleanNew.lineUserId || !cleanNew.lineUserId.trim()) {
+      delete cleanNew.lineUserId;
+    }
+
     try {
-      const docRef = doc(db, 'classroom_data', 'students');
-      const snap = await getDoc(docRef);
-      let list: Student[] = snap.exists() && snap.data()?.data ? snap.data().data : this.getStudents();
+      const result = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(docRef);
+        const list: Student[] =
+          snap.exists() && Array.isArray(snap.data()?.data)
+            ? [...(snap.data().data as Student[])]
+            : [...this.getStudents()];
 
-      const existingIdx = list.findIndex(
-        (s) =>
-          s.id === newStudent.id ||
-          (s.lineUserId && newStudent.lineUserId && s.lineUserId === newStudent.lineUserId) ||
-          (s.classroom === newStudent.classroom && s.studentNumber === newStudent.studentNumber) ||
-          (s.classroom === newStudent.classroom && s.name.trim() === newStudent.name.trim())
-      );
+        const cleanName = cleanNew.name.trim().toLowerCase();
+        const existingIdx = list.findIndex(
+          (s) =>
+            s.id === cleanNew.id ||
+            (s.classroom === cleanNew.classroom &&
+              cleanName !== '' &&
+              s.name.trim().toLowerCase() === cleanName)
+        );
 
-      if (existingIdx >= 0) {
-        list[existingIdx] = { ...list[existingIdx], ...newStudent, id: list[existingIdx].id };
-      } else {
-        list.push(newStudent);
-      }
+        let savedStudent: Student;
+        if (existingIdx >= 0) {
+          const prev = list[existingIdx];
+          savedStudent = {
+            ...prev,
+            ...cleanNew,
+            id: prev.id,
+            // Never overwrite another LINE account unless newStudent explicitly carries a real LINE U... userId
+            lineUserId: cleanNew.lineUserId?.startsWith('U')
+              ? cleanNew.lineUserId
+              : prev.lineUserId,
+          };
+          list[existingIdx] = savedStudent;
+        } else {
+          savedStudent = cleanNew;
+          list.push(savedStudent);
+        }
+
+        // Ensure one real LINE userId ('U...') stays bound to at most one student record
+        if (savedStudent.lineUserId && savedStudent.lineUserId.startsWith('U')) {
+          const targetUid = savedStudent.lineUserId;
+          for (let i = 0; i < list.length; i++) {
+            if (list[i].id !== savedStudent.id && list[i].lineUserId === targetUid) {
+              const stripped = { ...list[i] };
+              delete stripped.lineUserId;
+              list[i] = stripped;
+            }
+          }
+        }
+
+        tx.set(docRef, { data: sanitizeForFirestore(list), updatedAt: Date.now() }, { merge: true });
+        return { student: savedStudent, students: list };
+      });
 
       loadedFromCloud['students'] = true;
-      this.saveStudents(list, true);
-      return list;
+      const jsonStr = JSON.stringify(result.students);
+      lastSavedJson['students'] = jsonStr;
+      localStorage.setItem(STORAGE_KEYS.STUDENTS, jsonStr);
+      return result;
     } catch (err) {
-      console.warn('Error in addOrUpdateStudent, falling back to local:', err);
-      const list = this.getStudents();
-      const existingIdx = list.findIndex((s) => s.id === newStudent.id);
+      console.warn('Error in addOrUpdateStudent transaction, falling back to local:', err);
+      const list = [...this.getStudents()];
+      const cleanName = cleanNew.name.trim().toLowerCase();
+      const existingIdx = list.findIndex(
+        (s) =>
+          s.id === cleanNew.id ||
+          (s.classroom === cleanNew.classroom &&
+            cleanName !== '' &&
+            s.name.trim().toLowerCase() === cleanName)
+      );
+      let savedStudent: Student;
       if (existingIdx >= 0) {
-        list[existingIdx] = newStudent;
+        savedStudent = { ...list[existingIdx], ...cleanNew, id: list[existingIdx].id };
+        list[existingIdx] = savedStudent;
       } else {
-        list.push(newStudent);
+        savedStudent = cleanNew;
+        list.push(savedStudent);
       }
       this.saveStudents(list, true);
-      return list;
+      return { student: savedStudent, students: list };
     }
   },
 
@@ -327,6 +385,10 @@ export const storageService = {
   saveStudents(students: Student[], force = false) {
     localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(students));
     syncToFirestore('students', students, force);
+  },
+
+  cacheStudentsLocally(students: Student[]) {
+    localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(students));
   },
 
   getAssignments(): Assignment[] {

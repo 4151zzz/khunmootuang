@@ -143,6 +143,7 @@ export function App() {
   const [boundStudentId, setBoundStudentId] = useState<string | null>(() => {
     return typeof window !== 'undefined' ? localStorage.getItem('khunmoo_bound_student_id') : null;
   });
+  const [studentsLoadedFromCloud, setStudentsLoadedFromCloud] = useState(false);
   const [isSwitchingStudent, setIsSwitchingStudent] = useState(false);
   const [loggedInTeacher, setLoggedInTeacher] = useState<TeacherAccount | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -255,7 +256,11 @@ export function App() {
   useEffect(() => {
     const unsubscribe = storageService.initRealtimeSync({
       onClassroomsChange: (data) => setClassrooms(data),
-      onStudentsChange: (data) => setStudents(data),
+      onStudentsChange: (data) => {
+        setStudents(data);
+        setStudentsLoadedFromCloud(true);
+      },
+      onStudentsCloudReady: () => setStudentsLoadedFromCloud(true),
       onAssignmentsChange: (data) => setAssignments(data),
       onSubmissionsChange: (data) => setSubmissions(data),
       onAttendanceChange: (data) => setAttendance(data),
@@ -309,8 +314,12 @@ export function App() {
   }, [classrooms, assignments, exams]);
 
   useEffect(() => {
-    storageService.saveStudents(students);
-  }, [students]);
+    if (role === 'teacher') {
+      storageService.saveStudents(students);
+    } else {
+      storageService.cacheStudentsLocally(students);
+    }
+  }, [students, role]);
 
   useEffect(() => {
     storageService.saveAssignments(assignments);
@@ -432,6 +441,17 @@ export function App() {
         return s;
       })
     );
+    if (role === 'student') {
+      const target = students.find((s) => s.id === studentId);
+      if (target) {
+        const newExp = target.exp + points;
+        storageService.addOrUpdateStudent({
+          ...target,
+          exp: newExp,
+          level: Math.floor(newExp / 100) + 1,
+        });
+      }
+    }
   };
 
   const handleGiftEgg = (studentId: string) => {
@@ -460,6 +480,15 @@ export function App() {
         return s;
       })
     );
+    if (role === 'student') {
+      const target = students.find((s) => s.id === hatchModalStudent.id) || hatchModalStudent;
+      storageService.addOrUpdateStudent({
+        ...target,
+        unopenedEggs: Math.max(0, target.unopenedEggs - 1),
+        exp: target.exp + 25,
+        pets: [newPet, ...target.pets],
+      });
+    }
   };
 
   const handleUploadHomework = (
@@ -585,12 +614,22 @@ export function App() {
 
   const activeLiveRoom = getRoomLiveData(selectedClass);
 
+  const boundStudent = boundStudentId ? students.find((s) => s.id === boundStudentId) || null : null;
   const currentStudent =
-    students.find((s) => s.id === boundStudentId) ||
+    boundStudent ||
     students.find((s) => s.id === activeStudentId) ||
     students[0];
-  const studentRoomName = currentStudent?.classroom || selectedClass;
+  const studentRoomName = (boundStudent || currentStudent)?.classroom || selectedClass;
   const studentLiveRoom = getRoomLiveData(studentRoomName);
+
+  // If the bound studentId does not exist in Cloud Firestore after initial sync, reset to onboarding instead of falling back to another student!
+  useEffect(() => {
+    if (role !== 'student' || !studentsLoadedFromCloud || isSwitchingStudent) return;
+    if (boundStudentId && !boundStudent) {
+      setBoundStudentId(null);
+      localStorage.removeItem('khunmoo_bound_student_id');
+    }
+  }, [role, studentsLoadedFromCloud, isSwitchingStudent, boundStudentId, boundStudent]);
 
   const teacherTabs = [
     { id: 'assignments', label: 'การบ้าน & ตรวจงาน (6 ขั้น)', icon: FileText },
@@ -899,24 +938,30 @@ export function App() {
                 students={students}
                 mascot={mascot}
                 lineProfile={lineProfile}
-                onComplete={async (studentId, updatedStudents) => {
-                  if (updatedStudents) {
-                    setStudents(updatedStudents);
-                    const newStd = updatedStudents.find((s) => s.id === studentId);
-                    if (newStd) {
-                      await storageService.addOrUpdateStudent(newStd);
-                    }
-                    storageService.saveStudents(updatedStudents, true);
+                onComplete={async (selectedStd, shouldPersist) => {
+                  let finalId = selectedStd.id;
+                  if (shouldPersist) {
+                    const res = await storageService.addOrUpdateStudent(selectedStd);
+                    setStudents(res.students);
+                    finalId = res.student.id;
                   }
-                  setBoundStudentId(studentId);
-                  localStorage.setItem('khunmoo_bound_student_id', studentId);
+                  setBoundStudentId(finalId);
+                  localStorage.setItem('khunmoo_bound_student_id', finalId);
                   setIsSwitchingStudent(false);
                 }}
               />
+            ) : !boundStudent ? (
+              <div className="w-full max-w-lg mx-auto min-h-[60vh] flex items-center justify-center p-6">
+                <div className="bg-white rounded-3xl p-6 shadow-md border border-slate-200 text-center space-y-2">
+                  <div className="text-2xl animate-pulse">⏳</div>
+                  <div className="text-sm font-bold text-slate-700">กำลังโหลดข้อมูลนักเรียนจาก Cloud...</div>
+                  <div className="text-xs text-slate-400">กรุณารอสักครู่</div>
+                </div>
+              </div>
             ) : (
               <div className="space-y-4">
                 <StudentPortal
-                  currentStudent={currentStudent}
+                  currentStudent={boundStudent}
                   assignments={assignments}
                   submissions={submissions}
                   wordCloud={studentLiveRoom.wordCloud}

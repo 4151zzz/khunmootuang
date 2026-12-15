@@ -11,7 +11,7 @@ interface StudentOnboardingProps {
   students: Student[];
   mascot: MascotType;
   lineProfile: LineUserProfile | null;
-  onComplete: (studentId: string, updatedStudents?: Student[]) => void;
+  onComplete: (student: Student, isNewOrUpdated: boolean) => Promise<void> | void;
 }
 
 export const StudentOnboarding: React.FC<StudentOnboardingProps> = ({
@@ -31,6 +31,7 @@ export const StudentOnboarding: React.FC<StudentOnboardingProps> = ({
   const [newName, setNewName] = useState(lineProfile?.displayName || '');
   const [newNickname, setNewNickname] = useState('');
   const [newStudentNumber, setNewStudentNumber] = useState<string>('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Prefill name from LINE profile when it arrives
   React.useEffect(() => {
@@ -49,19 +50,17 @@ export const StudentOnboarding: React.FC<StudentOnboardingProps> = ({
   const mascotEmoji = '🐷';
   const mascotName = 'คุณหมูทวง';
 
-  // Filter students by selected classroom
-  const classStudents = students.filter((s) => s.classroom === selectedClass);
+  // Filter & sort students by selected classroom
+  const classStudents = students
+    .filter((s) => s.classroom === selectedClass)
+    .sort((a, b) => a.studentNumber - b.studentNumber || a.name.localeCompare(b.name, 'th'));
 
-  const handleConfirm = () => {
-    sound.playHatch();
-    confetti({
-      particleCount: 50,
-      spread: 60,
-      origin: { y: 0.7 }
-    });
+  const handleConfirm = async () => {
+    if (isSubmitting) return;
 
     if (isRegisteringNew) {
-      if (!newName.trim()) {
+      const cleanName = newName.trim();
+      if (!cleanName) {
         alertService.showWarning('กรุณากรอกข้อมูล', 'กรุณากรอกชื่อ-นามสกุลของนักเรียนครับ');
         return;
       }
@@ -71,74 +70,104 @@ export const StudentOnboarding: React.FC<StudentOnboardingProps> = ({
         return;
       }
       const targetNum = parsedNum;
-      // Check if a student in this class already has the same studentNumber or name!
-      const existingMatch = classStudents.find(
-        (s) =>
-          s.studentNumber === targetNum ||
-          s.name.trim().toLowerCase() === newName.trim().toLowerCase()
+
+      // Match by exact name first; warn if another student already holds the same number
+      const sameNameMatch = classStudents.find(
+        (s) => s.name.trim().toLowerCase() === cleanName.toLowerCase()
+      );
+      const sameNumberMatch = classStudents.find(
+        (s) => s.studentNumber === targetNum && s.name.trim().toLowerCase() !== cleanName.toLowerCase()
       );
 
-      if (existingMatch) {
-        const updated = students.map((s) =>
-          s.id === existingMatch.id
-            ? {
-                ...s,
-                name: newName.trim(),
-                nickname: newNickname.trim() || s.nickname,
-                lineUserId: lineProfile?.userId || s.lineUserId || `LINE_${Date.now()}`
-              }
-            : s
+      if (sameNumberMatch) {
+        alertService.showWarning(
+          'เลขที่นี้มีรายชื่อแล้ว',
+          `เลขที่ ${targetNum} ในห้อง ${selectedClass} มีชื่อ "${sameNumberMatch.name}" ลงทะเบียนไว้แล้ว กรุณาตรวจสอบเลขที่ หรือเลือกชื่อจากแท็บ "เลือกชื่อจากรายชื่อห้อง"`
         );
-        onComplete(existingMatch.id, updated);
         return;
       }
 
-      const newStd: Student = {
-        id: `std-${Date.now()}`,
-        studentNumber: targetNum,
-        name: newName.trim(),
-        nickname: newNickname.trim() || newName.trim().slice(0, 5),
-        avatar: mascot === 'pig' ? '🐷' : '🐣',
-        classroom: selectedClass,
-        lineUserId: lineProfile?.userId || `LINE_${Date.now()}`,
-        exp: 50,
-        level: 1,
-        streakDays: 1,
-        unopenedEggs: 1,
-        seatRow: Math.floor(classStudents.length / 4) + 1,
-        seatCol: (classStudents.length % 4) + 1,
-        pets: [
-          {
-            id: `p-${Date.now()}`,
-            petId: 'pet-welcome',
-            name: `${mascotName}ตัวจิ๋ว`,
-            type: mascot === 'pig' ? 'pig' : 'chicken',
-            rarity: 'Common',
-            level: 1,
-            imageUrl: mascotEmoji,
-            description: 'คู่หูเริ่มต้นการเดินทางในห้องเรียน!',
-            obtainedAt: new Date().toISOString().split('T')[0]
-          }
-        ]
-      };
-      const updated = [...students, newStd];
-      onComplete(newStd.id, updated);
+      sound.playHatch();
+      confetti({
+        particleCount: 50,
+        spread: 60,
+        origin: { y: 0.7 }
+      });
+
+      setIsSubmitting(true);
+      try {
+        if (sameNameMatch) {
+          const merged: Student = {
+            ...sameNameMatch,
+            studentNumber: targetNum,
+            nickname: newNickname.trim() || sameNameMatch.nickname,
+            ...(lineProfile?.userId ? { lineUserId: lineProfile.userId } : {}),
+          };
+          await onComplete(merged, true);
+          return;
+        }
+
+        const uniqueSuffix = Math.random().toString(36).slice(2, 7);
+        const newStd: Student = {
+          id: `std-${Date.now()}-${uniqueSuffix}`,
+          studentNumber: targetNum,
+          name: cleanName,
+          nickname: newNickname.trim() || cleanName.slice(0, 5),
+          avatar: mascot === 'pig' ? '🐷' : '🐣',
+          classroom: selectedClass,
+          ...(lineProfile?.userId ? { lineUserId: lineProfile.userId } : {}),
+          exp: 50,
+          level: 1,
+          streakDays: 1,
+          unopenedEggs: 1,
+          seatRow: Math.floor(classStudents.length / 4) + 1,
+          seatCol: (classStudents.length % 4) + 1,
+          pets: [
+            {
+              id: `p-${Date.now()}-${uniqueSuffix}`,
+              petId: 'pet-welcome',
+              name: `${mascotName}ตัวจิ๋ว`,
+              type: mascot === 'pig' ? 'pig' : 'chicken',
+              rarity: 'Common',
+              level: 1,
+              imageUrl: mascotEmoji,
+              description: 'คู่หูเริ่มต้นการเดินทางในห้องเรียน!',
+              obtainedAt: new Date().toISOString().split('T')[0]
+            }
+          ]
+        };
+        await onComplete(newStd, true);
+      } finally {
+        setIsSubmitting(false);
+      }
     } else {
       if (!selectedStudentId) {
-        alert('กรุณาเลือกรายชื่อนักเรียนของคุณ');
+        alertService.showWarning('กรุณาเลือกรายชื่อ', 'กรุณาเลือกรายชื่อนักเรียนของคุณก่อนเข้าห้องเรียนครับ');
         return;
       }
-      // Bind LINE User ID to existing student
-      const updated = students.map((s) => {
-        if (s.id === selectedStudentId) {
-          return {
-            ...s,
-            lineUserId: lineProfile?.userId || s.lineUserId
-          };
-        }
-        return s;
+      const chosen = classStudents.find((s) => s.id === selectedStudentId);
+      if (!chosen) {
+        alertService.showWarning('ไม่พบรายชื่อ', 'กรุณาเลือกรายชื่อใหม่อีกครั้งครับ');
+        return;
+      }
+
+      sound.playHatch();
+      confetti({
+        particleCount: 50,
+        spread: 60,
+        origin: { y: 0.7 }
       });
-      onComplete(selectedStudentId, updated);
+
+      setIsSubmitting(true);
+      try {
+        if (lineProfile?.userId && chosen.lineUserId !== lineProfile.userId) {
+          await onComplete({ ...chosen, lineUserId: lineProfile.userId }, true);
+        } else {
+          await onComplete(chosen, false);
+        }
+      } finally {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -180,17 +209,23 @@ export const StudentOnboarding: React.FC<StudentOnboardingProps> = ({
             )}
             <div>
               <div className="text-xs font-bold text-slate-800 flex items-center gap-1">
-                <span>{lineProfile?.displayName || 'ผู้ใช้ LINE'}</span>
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                <span>{lineProfile?.displayName || 'นักเรียน (เว็บเบราว์เซอร์)'}</span>
+                {lineProfile && <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />}
               </div>
               <div className="text-[10px] text-slate-500">
-                เชื่อมต่อผ่าน LINE สำเร็จ
+                {lineProfile ? 'เชื่อมต่อผ่าน LINE สำเร็จ' : 'เข้าใช้งานผ่านเบราว์เซอร์ (จำรายชื่อบนเครื่องนี้)'}
               </div>
             </div>
           </div>
 
-          <span className="text-[10px] bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded-full border border-emerald-200">
-            LIFF Active
+          <span
+            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+              lineProfile
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-sky-50 text-sky-700 border-sky-200'
+            }`}
+          >
+            {lineProfile ? 'LIFF Active' : 'Web Browser'}
           </span>
         </div>
 
@@ -369,16 +404,16 @@ export const StudentOnboarding: React.FC<StudentOnboardingProps> = ({
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={!isRegisteringNew && !selectedStudentId}
+            disabled={isSubmitting || (!isRegisteringNew && !selectedStudentId)}
             className={`w-full py-3.5 px-4 rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-lg transition-all active:scale-98 ${
-              isRegisteringNew || selectedStudentId
+              !isSubmitting && (isRegisteringNew || selectedStudentId)
                 ? 'bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white shadow-emerald-500/25 cursor-pointer'
                 : 'bg-slate-200 text-slate-400 cursor-not-allowed'
             }`}
           >
             <Sparkles className="w-4 h-4 text-amber-300 animate-spin" />
-            <span>เข้าสู่ห้องเรียน & เริ่มต้นส่งการบ้าน</span>
-            <ArrowRight className="w-4 h-4" />
+            <span>{isSubmitting ? '⏳ กำลังบันทึกข้อมูลและเข้าห้องเรียน...' : 'เข้าสู่ห้องเรียน & เริ่มต้นส่งการบ้าน'}</span>
+            {!isSubmitting && <ArrowRight className="w-4 h-4" />}
           </button>
 
         </div>
